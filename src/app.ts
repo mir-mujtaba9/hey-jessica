@@ -46,6 +46,16 @@ await connectDB();
 // Routing
 app.use('/api', router);
 
+// Health check
+app.get('/', (req: Request, res: Response) => {
+    return sendResponse(res, {
+        statusCode: 200,
+        success: true,
+        message: 'OK',
+        data: { success: true },
+    });
+});
+
 // Error Handling
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
     if (err) {
