@@ -1,0 +1,85 @@
+import express from 'express';
+import {
+    createProfile,
+    userLogin,
+    userSignup,
+    verifyEmail,
+    getProfileUploadUrl,
+    confirmProfilePictureUpload,
+    forgotPassword,
+    resetPassword,
+    getProfile
+} from '../../controllers/user/auth.controller.js';
+import schemaValidator from '../../validators/schemaValidator.js';
+import { isEmailAlreadyUsed, isValidEmailAddress } from '../../middlewares/user/user.middleware.js';
+import { auth } from '../../middlewares/common/auth.middleware.js';
+
+const router = express.Router();
+
+// Signup
+router.post(
+    '/signup',
+    schemaValidator('/user/signup'),
+    isValidEmailAddress,
+    isEmailAlreadyUsed,
+    userSignup
+);
+
+// Verify Email
+router.post(
+    '/verify-email',
+    schemaValidator('/user/verify-email'),
+    verifyEmail
+);
+
+// Login
+router.post(
+    '/login',
+    schemaValidator('/user/login'),
+    userLogin
+);
+
+// Forgot Password
+router.post(
+    '/forgot-password',
+    schemaValidator('/user/forgot-password'),
+    forgotPassword
+);
+
+// Reset Password
+router.post(
+    '/reset-password',
+    schemaValidator('/user/reset-password'),
+    resetPassword
+);
+
+// Create Profile (Update Name)
+router.post(
+    '/create-profile',
+    auth,
+    schemaValidator('/user/create-profile'),
+    createProfile
+);
+
+// Get Profile
+router.get(
+    '/profile',
+    auth,
+    getProfile
+);
+
+// Upload Profile Picture (Presigned URL flow mainly, or handled here if sticking to reference pattern? Reference uses S3 directly in controller? Yes, fetchS3SignedUrl imported in controller)
+// I added getProfileUploadUrl in controller based on plan (S3 logic).
+router.post(
+    '/upload-profile-picture',
+    auth,
+    getProfileUploadUrl
+);
+
+router.post(
+    '/confirm-profile-picture',
+    auth,
+    confirmProfilePictureUpload
+);
+
+export default router;
