@@ -301,11 +301,18 @@ export const userSignup = async (
             userId: user._id,
         });
 
+        // Generate tokens for the user
+        const tokens = fetchAccessAndRefreshToken({ _id: user._id, email: user.email });
+
         return sendResponse(res, {
             statusCode: 200,
             success: true,
             message: 'Signup successful.',
-            data: { _id: user._id, email: user.email },
+            data: {
+                _id: user._id,
+                email: user.email,
+                ...tokens
+            },
         });
     } catch (err) {
         next(err);
