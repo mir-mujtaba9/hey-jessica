@@ -11,6 +11,7 @@ import {
     confirmProfilePictureUpload,
     forgotPassword,
     resetPassword,
+    verifyPasswordResetToken,
     getProfile
 } from '../../controllers/user/auth.controller.js';
 import schemaValidator from '../../validators/schemaValidator.js';
@@ -69,6 +70,13 @@ router.post(
     '/forgot-password',
     schemaValidator('/user/forgot-password'),
     forgotPassword
+);
+
+// Verify Password Reset Token
+router.post(
+    '/verify-password-reset-token',
+    schemaValidator('/user/verify-password-reset-token'),
+    verifyPasswordResetToken
 );
 
 // Reset Password

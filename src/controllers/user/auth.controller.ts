@@ -1,5 +1,6 @@
 import { NextFunction, Response } from 'express';
 import dayjs from 'dayjs';
+import jsonwebtoken from 'jsonwebtoken';
 import User from '../../models/user.js';
 import {
     comparePassword,
@@ -7,6 +8,7 @@ import {
     generateRandomToken,
     hashPassword,
     sendResponse,
+    verifyJWTToken,
 } from '../../util/utilities.js';
 import { sendEmail } from '../../services/email/sendgrid.js';
 import { CONSTANTS } from '../../util/constants.js';
@@ -180,7 +182,7 @@ export const registerUser = async (
 
         // Send Verification Email (skip in dev mode)
         if (!skipEmail) {
-                const emailTemplate = CONSTANTS.EMAIL_TEMPLATES.signup
+            const emailTemplate = CONSTANTS.EMAIL_TEMPLATES.signup
                 .replace('@USER_NAME', 'User')
                 .replace('@RANDOM_TOKEN', randomToken);
 
@@ -433,13 +435,13 @@ export const forgotPassword = async (
     }
 };
 
-export const resetPassword = async (
+export const verifyPasswordResetToken = async (
     req: any,
     res: Response,
     next: NextFunction
 ) => {
     try {
-        const { email, token, newPassword } = req.body;
+        const { email, token } = req.body;
 
         const user = await User.findOne({
             email,
@@ -465,6 +467,67 @@ export const resetPassword = async (
             });
         }
 
+        // Generate a short-lived session token (10 minutes)
+        const signOptions: any = { expiresIn: '10m' };
+        const resetSessionToken = jsonwebtoken.sign(
+            { _id: user._id, email: user.email, type: 'PASSWORD_RESET' },
+            (process.env.JWT_SECRET || 'secret') as string,
+            signOptions
+        );
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Token verified successfully',
+            data: { resetSessionToken },
+        });
+
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const resetPassword = async (
+    req: any,
+    res: Response,
+    next: NextFunction
+) => {
+    try {
+        const { newPassword } = req.body;
+        const { authorization } = req.headers;
+
+        if (!authorization) {
+            return sendResponse(res, {
+                statusCode: 401,
+                success: false,
+                message: 'Reset session token is required',
+                data: {},
+            });
+        }
+
+        // Verify the reset session token
+        const decoded = verifyJWTToken(authorization) as any;
+
+        if (!decoded || decoded.type !== 'PASSWORD_RESET') {
+            return sendResponse(res, {
+                statusCode: 401,
+                success: false,
+                message: 'Invalid or expired reset session token',
+                data: {},
+            });
+        }
+
+        const user = await User.findById(decoded._id);
+
+        if (!user || !user.passwordResetToken) {
+            return sendResponse(res, {
+                statusCode: 400,
+                success: false,
+                message: 'Invalid user or reset process has already completed',
+                data: {},
+            });
+        }
+
         // Update password (pre-save hook will hash it)
         user.password = newPassword;
         user.passwordResetToken = null;
@@ -483,6 +546,15 @@ export const resetPassword = async (
             data: {},
         });
     } catch (err) {
+        // If JWT verify fails, it might throw
+        if (err instanceof jsonwebtoken.JsonWebTokenError) {
+            return sendResponse(res, {
+                statusCode: 401,
+                success: false,
+                message: 'Invalid or expired reset session token',
+                data: {},
+            });
+        }
         next(err);
     }
 };

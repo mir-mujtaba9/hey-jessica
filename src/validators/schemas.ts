@@ -32,12 +32,14 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
         email: Joi.string().trim().lowercase().email().required(),
     }),
     '/user/reset-password': Joi.object().keys({
-        email: Joi.string().trim().lowercase().email().required(),
-        token: Joi.string().required(),
         newPassword: Joi.string().min(12).pattern(PASSWORD_REGEX).required(),
         confirmPassword: Joi.string().valid(Joi.ref('newPassword')).required().messages({
             'any.only': 'Confirm password does not match new password'
         }),
+    }),
+    '/user/verify-password-reset-token': Joi.object().keys({
+        email: Joi.string().trim().lowercase().email().required(),
+        token: Joi.string().required(),
     }),
     '/user/create-profile': Joi.object().keys({
         name: Joi.string().trim().required(),
