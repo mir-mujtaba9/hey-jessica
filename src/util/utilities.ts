@@ -52,24 +52,30 @@ export const fetchAccessAndRefreshToken = (payload: any) => {
 
     return {
         accessToken:
-            'Bearer ' +
             jsonwebtoken.sign(payload, (process.env.JWT_SECRET || 'secret') as string, signOptions),
         refreshToken:
-            'Bearer ' +
             jsonwebtoken.sign(payload, (process.env.JWT_REFRESH_SECRET || 'refreshSecret') as string, refreshSignOptions),
     };
 };
 
 export const verifyJWTToken = (token: string) => {
+    let actualToken = token;
+    while (actualToken.toLowerCase().startsWith('bearer ')) {
+        actualToken = actualToken.slice(7).trim();
+    }
     return jsonwebtoken.verify(
-        token.split(' ')[1],
+        actualToken,
         process.env.JWT_SECRET || 'secret',
     );
 };
 
 export const verifyJWTRefreshToken = (token: string) => {
+    let actualToken = token;
+    while (actualToken.toLowerCase().startsWith('bearer ')) {
+        actualToken = actualToken.slice(7).trim();
+    }
     return jsonwebtoken.verify(
-        token.split(' ')[1],
+        actualToken,
         process.env.JWT_REFRESH_SECRET || 'refreshSecret',
     );
 };

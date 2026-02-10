@@ -1,5 +1,6 @@
 import express from 'express';
 import {
+    getQuestionnaire,
     getOnboardingQuestionnaire,
     submitQuestionnaire
 } from '../controllers/questionnaire.controller.js';
@@ -8,7 +9,14 @@ import schemaValidator from '../validators/schemaValidator.js';
 
 const router = express.Router();
 
-// Get the Onboarding Questionnaire Flow
+// Get Questionnaire by Type (Generic - supports ONBOARDING or CHECKIN)
+router.get(
+    '/',
+    auth,
+    getQuestionnaire
+);
+
+// Get the Onboarding Questionnaire Flow (Specific - kept for backward compatibility)
 router.get(
     '/onboarding',
     auth,

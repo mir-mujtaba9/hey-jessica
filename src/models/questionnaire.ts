@@ -1,17 +1,55 @@
 import { Schema, model, ObjectId } from 'mongoose';
 
+export interface IQuestionOption {
+    optionIndex: number;
+    text: string;
+    value?: number;
+}
+
+export interface IQuestionnaireStep {
+    stepIndex: number;
+    type: 'QUESTION' | 'DATA_INPUT';
+    promptText: string;
+    relatedFinancialField?: string | null;
+    options?: IQuestionOption[];
+}
+
 export interface IQuestionnaire {
     _id: ObjectId;
     title: string;
-    type: string; // ONBOARDING, CHECKIN
+    type: 'ONBOARDING' | 'CHECKIN';
     isActive: boolean;
+    steps: IQuestionnaireStep[];
+    createdAt: Date;
+    updatedAt: Date;
 }
+
+const questionOptionSchema = new Schema<IQuestionOption>(
+    {
+        optionIndex: { type: Number, required: true },
+        text: { type: String, required: true },
+        value: { type: Number, default: 0 },
+    },
+    { _id: false }
+);
+
+const questionnaireStepSchema = new Schema<IQuestionnaireStep>(
+    {
+        stepIndex: { type: Number, required: true },
+        type: { type: String, enum: ['QUESTION', 'DATA_INPUT'], required: true },
+        promptText: { type: String, required: true },
+        relatedFinancialField: { type: String, default: null },
+        options: { type: [questionOptionSchema], default: undefined },
+    },
+    { _id: false }
+);
 
 const questionnaireSchema = new Schema<IQuestionnaire>(
     {
         title: { type: String, required: true },
         type: { type: String, enum: ['ONBOARDING', 'CHECKIN'], required: true },
         isActive: { type: Boolean, default: true },
+        steps: { type: [questionnaireStepSchema], required: true },
     },
     { timestamps: true }
 );

@@ -3,8 +3,9 @@ import { Schema, model, ObjectId } from 'mongoose';
 export interface IUserResponse {
     _id: ObjectId;
     sessionId: ObjectId;
-    stepId: ObjectId;
-    selectedOptionId?: ObjectId | null;
+    questionnaireId: ObjectId;
+    stepIndex: number;
+    selectedOptionIndex?: number | null;
     textValue?: string | null;
     numericValue?: number | null;
 }
@@ -12,8 +13,9 @@ export interface IUserResponse {
 const userResponseSchema = new Schema<IUserResponse>(
     {
         sessionId: { type: Schema.Types.ObjectId, ref: 'questionnaireSessions', required: true },
-        stepId: { type: Schema.Types.ObjectId, ref: 'questionnaireSteps', required: true },
-        selectedOptionId: { type: Schema.Types.ObjectId, ref: 'questionOptions', default: null },
+        questionnaireId: { type: Schema.Types.ObjectId, ref: 'questionnaires', required: true },
+        stepIndex: { type: Number, required: true },
+        selectedOptionIndex: { type: Number, default: null },
         textValue: { type: String, default: null },
         numericValue: { type: Number, default: null },
     },
