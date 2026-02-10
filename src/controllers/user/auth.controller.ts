@@ -58,7 +58,7 @@ export const resendOtp = async (
 
         if (!skipEmail) {
             const emailTemplate = CONSTANTS.EMAIL_TEMPLATES.verifyEmail
-                .replace('@USER_NAME', user.firstName || 'User')
+                .replace('@USER_NAME', user.name || 'User')
                 .replace('@RANDOM_TOKEN', randomToken);
 
             await sendEmail({
@@ -180,7 +180,7 @@ export const registerUser = async (
 
         // Send Verification Email (skip in dev mode)
         if (!skipEmail) {
-            const emailTemplate = CONSTANTS.EMAIL_TEMPLATES.signup
+                const emailTemplate = CONSTANTS.EMAIL_TEMPLATES.signup
                 .replace('@USER_NAME', 'User')
                 .replace('@RANDOM_TOKEN', randomToken);
 
@@ -281,7 +281,6 @@ export const userSignup = async (
                 const emailTemplate = CONSTANTS.EMAIL_TEMPLATES.signup
                     .replace('@USER_NAME', 'User') // We don't have name yet
                     .replace('@RANDOM_TOKEN', randomToken);
-
                 await sendEmail({
                     to: email,
                     subject: 'Welcome to App - Verify Email',
@@ -301,7 +300,6 @@ export const userSignup = async (
             userId: user._id,
         });
 
-        // Generate tokens for the user
         const tokens = fetchAccessAndRefreshToken({ _id: user._id, email: user.email });
 
         return sendResponse(res, {
@@ -545,8 +543,7 @@ export const userLogin = async (
             message: 'Login successful',
             data: {
                 user: {
-                    firstName: user.firstName,
-                    lastName: user.lastName,
+                    name: user.name,
                     email: user.email,
                     profileImage: user.profileImage
                 },
@@ -565,7 +562,7 @@ export const createProfile = async (
     next: NextFunction
 ) => {
     try {
-        const { firstName, lastName } = req.body;
+        const { name } = req.body;
         const userId = req.user._id;
 
         const user = await User.findById(userId);
@@ -578,8 +575,7 @@ export const createProfile = async (
             });
         }
 
-        user.firstName = firstName;
-        user.lastName = lastName;
+        user.name = name;
         await user.save();
 
         await saveActionLog({
@@ -591,7 +587,7 @@ export const createProfile = async (
             statusCode: 200,
             success: true,
             message: 'Profile updated successfully',
-            data: { firstName, lastName },
+            data: { name },
         });
 
     } catch (err) {
@@ -611,8 +607,7 @@ export const getProfile = async (
             { _id: userId },
             {
                 // User-facing fields only
-                firstName: 1,
-                lastName: 1,
+                name: 1,
                 email: 1,
                 profileImage: 1,
                 signupMethod: 1,

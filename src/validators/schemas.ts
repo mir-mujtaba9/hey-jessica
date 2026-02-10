@@ -40,8 +40,7 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
         }),
     }),
     '/user/create-profile': Joi.object().keys({
-        firstName: Joi.string().trim().required(),
-        lastName: Joi.string().trim().required(),
+        name: Joi.string().trim().required(),
     }),
     // Upload profile picture is multipart/form-data, validation handled usually elsewhere or body is empty if only file
     '/questionnaire/submit': Joi.object().keys({

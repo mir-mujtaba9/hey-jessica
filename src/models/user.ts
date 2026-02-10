@@ -3,8 +3,7 @@ import { hashPassword } from '../util/utilities.js';
 
 export interface IUser {
     _id: ObjectId;
-    firstName: string;
-    lastName: string;
+    name: string;
     email: string;
     password?: string;
     profileImage?: string;
@@ -34,8 +33,7 @@ export interface IUser {
 
 const userSchema = new Schema<IUser>(
     {
-        firstName: { type: String, default: '' },
-        lastName: { type: String, default: '' },
+        name: { type: String, default: '' },
         email: { type: String, required: true, unique: true }, // Added unique
         password: { type: String },
         profileImage: { type: String },
