@@ -12,20 +12,149 @@ import { sendEmail } from '../../services/email/sendgrid.js';
 import { CONSTANTS } from '../../util/constants.js';
 import { saveActionLog } from '../../middlewares/common/actionLog.middleware.js';
 import { fetchS3SignedUrl } from '../../services/s3/s3.js';
+import { verifyJWTRefreshToken } from '../../util/utilities.js';
 
-export const userSignup = async (
+export const resendOtp = async (
     req: any,
     res: Response,
     next: NextFunction
 ) => {
     try {
-        const { email, password, signupMethod, socialId } = req.body;
+        const { email } = req.body;
+
+        const user = await User.findOne({ email });
+
+        if (!user) {
+            // Check reference project: usually return generic message or 404.
+            // But for auth flows often 400.
+            return sendResponse(res, {
+                statusCode: 404, // OR 400
+                success: false,
+                message: 'User not found',
+                data: {},
+            });
+        }
+
+        if (user.isEmailVerified) {
+            return sendResponse(res, {
+                statusCode: 400,
+                success: false,
+                message: 'Email already verified',
+                data: {},
+            });
+        }
+
+        // Generate new OTP
+        const skipEmail = process.env.SKIP_EMAIL_SENDING === 'true';
+        // Logic: specific hardcoded pin for resend in dev mode
+        const randomToken = skipEmail
+            ? (process.env.DEV_MODE_RESEND_OTP || '654321')
+            : generateRandomToken('a0', 32);
+
+        user.emailVerificationToken = randomToken;
+        user.recentEmailVerificationRequestedTime = new Date();
+        user.recentEmailVerificationExpiryTime = dayjs().add(24, 'hour').toDate();
+        await user.save();
+
+        if (!skipEmail) {
+            const emailTemplate = CONSTANTS.EMAIL_TEMPLATES.verifyEmail
+                .replace('@USER_NAME', user.firstName || 'User')
+                .replace('@RANDOM_TOKEN', randomToken);
+
+            await sendEmail({
+                to: email,
+                subject: 'Resend Verification Email',
+                html: emailTemplate,
+                from: { email: process.env.FROM_EMAIL || 'support@example.com' }
+            });
+        } else {
+            console.log('='.repeat(60));
+            console.log('DEV MODE: Resend Email sending skipped');
+            console.log(`Resend Verification Token for ${email}: ${randomToken}`);
+            console.log('='.repeat(60));
+        }
+
+        await saveActionLog({
+            logType: CONSTANTS.LOG_TYPES.user.userResendOtp,
+            userId: user._id,
+        });
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Verification Code Sent Successfully',
+            data: {},
+        });
+
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const refreshToken = async (
+    req: any,
+    res: Response,
+    next: NextFunction
+) => {
+    try {
+        const { refreshToken } = req.body;
+
+        const decoded: any = verifyJWTRefreshToken(refreshToken);
+
+        // Ensure user still exists
+        const user = await User.findById(decoded._id).lean();
+        if (!user) {
+            return sendResponse(res, {
+                statusCode: 401,
+                success: false,
+                message: 'Invalid token',
+                data: {},
+            });
+        }
+
+        // Generate new tokens
+        const tokens = fetchAccessAndRefreshToken({ _id: user._id, email: user.email });
+
+        await saveActionLog({
+            logType: CONSTANTS.LOG_TYPES.user.refreshToken,
+            userId: user._id,
+        });
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Token Refreshed Successfully',
+            data: { ...tokens },
+        });
+
+    } catch (err) {
+        // If verify fails, it throws
+        return sendResponse(res, {
+            statusCode: 403, // or 401
+            success: false,
+            message: 'Invalid or expired refresh token',
+            data: {},
+        });
+    }
+};
+
+export const registerUser = async (
+    req: any,
+    res: Response,
+    next: NextFunction
+) => {
+    try {
+        const { email } = req.body;
 
         const existingUser = await User.findOne({ email }).lean();
 
         if (existingUser) {
+            // If user exists and is verified, return error. 
+            // If user exists but NOT verified, we could resend token, but for now let's just say email used.
+            // Actually, for a "pre-signup" check, if they claim the email, they should be able to verify it.
+            // But to keep it simple and secure:
             return sendResponse(res, {
-                statusCode: 400,
+                statusCode: 400, // Or 409
                 success: false,
                 message: 'Email already in use',
                 data: {},
@@ -40,9 +169,9 @@ export const userSignup = async (
 
         const user = await new User({
             email,
-            password: password || undefined, // Don't hash here - the pre-save hook will handle it
-            signupMethod,
-            socialId,
+            // No password yet
+            signupMethod: 'email',
+            isEmailVerified: false,
             emailVerificationToken: randomToken,
             recentEmailVerificationRequestedTime: new Date(),
             // Set expiry to 24 hours from now
@@ -52,7 +181,7 @@ export const userSignup = async (
         // Send Verification Email (skip in dev mode)
         if (!skipEmail) {
             const emailTemplate = CONSTANTS.EMAIL_TEMPLATES.signup
-                .replace('@USER_NAME', 'User') // We don't have name yet
+                .replace('@USER_NAME', 'User')
                 .replace('@RANDOM_TOKEN', randomToken);
 
             await sendEmail({
@@ -69,6 +198,105 @@ export const userSignup = async (
         }
 
         await saveActionLog({
+            logType: CONSTANTS.LOG_TYPES.user.userRegisteredPreSignup,
+            userId: user._id,
+        });
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Registration successful. Please verify your email.',
+            data: { _id: user._id, email: user.email },
+        });
+
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const userSignup = async (
+    req: any,
+    res: Response,
+    next: NextFunction
+) => {
+    try {
+        const { email, password, signupMethod, socialId } = req.body;
+
+        let user: any;
+
+        const existingUser = await User.findOne({ email }); // Get document to save later
+
+        if (existingUser) {
+            // Check if this is a "pre-signup" user: verification completed, but no password set
+            // And signup method is email
+            const isPreSignupUser =
+                existingUser.signupMethod === 'email' &&
+                !existingUser.password &&
+                existingUser.isEmailVerified;
+
+            if (isPreSignupUser) {
+                // Update existing user
+                user = existingUser;
+                user.password = password; // Will be hashed by pre-save hook
+                // socialId and signupMethod are already correct/compatible
+                // We might want to clear verification fields or reset other things if needed, 
+                // but usually they are already cleared by verifyEmail.
+
+                // If we want to support setting socialId if they switch to social login? 
+                // schema says socialId forbidden if email.
+
+                await user.save();
+
+                // Log signup action for this user as well, or maybe a different log?
+                // Keeping it as signup is fine.
+            } else {
+                return sendResponse(res, {
+                    statusCode: 400,
+                    success: false,
+                    message: 'Email already in use',
+                    data: {},
+                });
+            }
+        } else {
+            // New User Logic
+            // Use hardcoded OTP in dev mode, otherwise generate random token
+            const skipEmail = process.env.SKIP_EMAIL_SENDING === 'true';
+            const randomToken = skipEmail
+                ? (process.env.DEV_MODE_OTP || '123456')
+                : generateRandomToken('a0', 32);
+
+            user = await new User({
+                email,
+                password: password || undefined, // Don't hash here - the pre-save hook will handle it
+                signupMethod,
+                socialId,
+                emailVerificationToken: randomToken,
+                recentEmailVerificationRequestedTime: new Date(),
+                // Set expiry to 24 hours from now
+                recentEmailVerificationExpiryTime: dayjs().add(24, 'hour').toDate()
+            }).save();
+
+            // Send Verification Email (skip in dev mode)
+            if (!skipEmail) {
+                const emailTemplate = CONSTANTS.EMAIL_TEMPLATES.signup
+                    .replace('@USER_NAME', 'User') // We don't have name yet
+                    .replace('@RANDOM_TOKEN', randomToken);
+
+                await sendEmail({
+                    to: email,
+                    subject: 'Welcome to App - Verify Email',
+                    html: emailTemplate,
+                    from: { email: process.env.FROM_EMAIL || 'support@example.com' }
+                });
+            } else {
+                console.log('='.repeat(60));
+                console.log('DEV MODE: Email sending skipped');
+                console.log(`Verification Token for ${email}: ${randomToken}`);
+                console.log('='.repeat(60));
+            }
+        }
+
+        await saveActionLog({
             logType: CONSTANTS.LOG_TYPES.user.signup,
             userId: user._id,
         });
@@ -76,7 +304,7 @@ export const userSignup = async (
         return sendResponse(res, {
             statusCode: 200,
             success: true,
-            message: 'Signup successful. Please verify your email.',
+            message: 'Signup successful.',
             data: { _id: user._id, email: user.email },
         });
     } catch (err) {

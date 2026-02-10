@@ -44,6 +44,26 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
         lastName: Joi.string().trim().required(),
     }),
     // Upload profile picture is multipart/form-data, validation handled usually elsewhere or body is empty if only file
+    '/questionnaire/submit': Joi.object().keys({
+        questionnaireId: JoiObjectId().required(),
+        answers: Joi.array().items(
+            Joi.object().keys({
+                stepId: JoiObjectId().required(),
+                selectedOptionId: JoiObjectId().allow(null),
+                textValue: Joi.string().allow(null, ''),
+                numericValue: Joi.number().allow(null)
+            })
+        ).required().min(1)
+    }),
+    '/user/register-user': Joi.object().keys({
+        email: Joi.string().trim().lowercase().email().required(),
+    }),
+    '/user/refresh-token': Joi.object().keys({
+        refreshToken: Joi.string().required(),
+    }),
+    '/user/resend-otp': Joi.object().keys({
+        email: Joi.string().trim().lowercase().email().required(),
+    }),
 };
 
 export default schemas;

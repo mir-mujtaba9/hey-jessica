@@ -20,5 +20,6 @@
         "strict": true,
         "noImplicitAny": true,
         "skipLibCheck": true
-    }
+    },
+    "exclude": ["reference project structure"]
 }

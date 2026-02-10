@@ -11,6 +11,7 @@ export const CONSTANTS = {
             refreshToken: 'user-refresh-token',
             socialSignin: 'user-social-signed-in',
             socialSignup: 'user-social-signed-up',
+            userRegisteredPreSignup: 'user-registered-pre-signup',
             logout: 'user-logged-out',
             forgotPassword: 'user-forgot-password',
             resetPassword: 'user-reset-password',
@@ -19,6 +20,8 @@ export const CONSTANTS = {
             phoneNumberVerified: 'user-phone-number-verified',
             homeAddressUpdated: 'user-home-address-updated',
             profileUpdated: 'user-profile-updated',
+            questionnaireSubmitted: 'questionnaire-submitted',
+            userResendOtp: 'user-resend-otp',
         },
         admin: {
             // Minimal admin logs for now

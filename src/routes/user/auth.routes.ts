@@ -3,6 +3,9 @@ import {
     createProfile,
     userLogin,
     userSignup,
+    registerUser,
+    resendOtp,
+    refreshToken,
     verifyEmail,
     getProfileUploadUrl,
     confirmProfilePictureUpload,
@@ -16,12 +19,34 @@ import { auth } from '../../middlewares/common/auth.middleware.js';
 
 const router = express.Router();
 
+// Register User (Pre-Signup)
+router.post(
+    '/register-user',
+    schemaValidator('/user/register-user'),
+    isValidEmailAddress,
+    isEmailAlreadyUsed,
+    registerUser
+);
+
+// Resend OTP
+router.post(
+    '/resend-otp',
+    schemaValidator('/user/resend-otp'),
+    resendOtp
+);
+
+// Refresh Token
+router.post(
+    '/refresh-token',
+    schemaValidator('/user/refresh-token'),
+    refreshToken
+);
+
 // Signup
 router.post(
     '/signup',
     schemaValidator('/user/signup'),
     isValidEmailAddress,
-    isEmailAlreadyUsed,
     userSignup
 );
 
