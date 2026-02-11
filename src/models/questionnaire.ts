@@ -1,12 +1,14 @@
 import { Schema, model, ObjectId } from 'mongoose';
 
 export interface IQuestionOption {
+    _id: string;
     optionIndex: number;
     text: string;
     value?: number;
 }
 
 export interface IQuestionnaireStep {
+    _id: string;
     stepIndex: number;
     type: 'QUESTION' | 'DATA_INPUT';
     heading: string;
@@ -27,6 +29,7 @@ export interface IQuestionnaire {
 
 const questionOptionSchema = new Schema<IQuestionOption>(
     {
+        _id: { type: String, required: true },
         optionIndex: { type: Number, required: true },
         text: { type: String, required: true },
         value: { type: Number, default: 0 },
@@ -36,6 +39,7 @@ const questionOptionSchema = new Schema<IQuestionOption>(
 
 const questionnaireStepSchema = new Schema<IQuestionnaireStep>(
     {
+        _id: { type: String, required: true },
         stepIndex: { type: Number, required: true },
         type: { type: String, enum: ['QUESTION', 'DATA_INPUT'], required: true },
         heading: { type: String, required: true },

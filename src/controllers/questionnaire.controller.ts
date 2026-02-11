@@ -111,7 +111,7 @@ export const submitQuestionnaire = async (
     try {
         const userId = req.user._id;
         const { questionnaireId, answers } = req.body;
-        // answers: [{ stepIndex, selectedOptionIndex, textValue, numericValue }]
+        // answers: [{ stepId, selectedOptionId, textValue, numericValue }]
 
         if (!mongoose.Types.ObjectId.isValid(questionnaireId) || !Array.isArray(answers)) {
             return sendResponse(res, {
@@ -134,8 +134,8 @@ export const submitQuestionnaire = async (
         const responseDocs = answers.map((ans: any) => ({
             sessionId: questionnaireSession._id,
             questionnaireId: questionnaireId,
-            stepIndex: ans.stepIndex,
-            selectedOptionIndex: ans.selectedOptionIndex ?? null,
+            stepId: ans.stepId,
+            selectedOptionId: ans.selectedOptionId ?? null,
             textValue: ans.textValue || null,
             numericValue: ans.numericValue ?? null
         }));

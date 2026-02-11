@@ -49,8 +49,8 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
         questionnaireId: JoiObjectId().required(),
         answers: Joi.array().items(
             Joi.object().keys({
-                stepIndex: Joi.number().required(),
-                selectedOptionIndex: Joi.number().allow(null),
+                stepId: Joi.string().required(),
+                selectedOptionId: Joi.string().allow(null),
                 textValue: Joi.string().allow(null, ''),
                 numericValue: Joi.number().allow(null)
             })
