@@ -66,12 +66,12 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
         email: Joi.string().trim().lowercase().email().required(),
     }),
     '/financial/assets': Joi.object().keys({
+        subCategoryId: JoiObjectId().required(),
         items: Joi.array()
             .min(1)
             .max(10)
             .items(
                 Joi.object().keys({
-                    categoryId: JoiObjectId().required(),
                     name: Joi.string().trim().required(),
                     value: Joi.number().min(0).required(),
                 })
@@ -85,12 +85,12 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
         })
         .min(1),
     '/financial/liabilities': Joi.object().keys({
+        subCategoryId: JoiObjectId().required(),
         items: Joi.array()
             .min(1)
             .max(10)
             .items(
                 Joi.object().keys({
-                    categoryId: JoiObjectId().required(),
                     name: Joi.string().trim().required(),
                     value: Joi.number().min(0).required(),
                 })

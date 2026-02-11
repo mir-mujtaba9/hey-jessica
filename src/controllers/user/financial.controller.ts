@@ -176,7 +176,7 @@ export const fetchCategories = async (req: any, res: Response) => {
 
 export const addAssets = async (req: any, res: Response) => {
     try {
-        const { items } = req.body;
+        const { subCategoryId, items } = req.body;
         const userId = req.user._id;
 
         const createdItems = [];
@@ -186,7 +186,7 @@ export const addAssets = async (req: any, res: Response) => {
             // Create asset item
             const assetItem = new AssetLiabilityItem({
                 userId,
-                categoryId: item.categoryId,
+                categoryId: subCategoryId,
                 name: item.name,
                 value: item.value,
                 lastUpdated: now,
@@ -211,6 +211,7 @@ export const addAssets = async (req: any, res: Response) => {
             logType: CONSTANTS.LOG_TYPES.user.assetsAdded,
             details: {
                 itemsCount: items.length,
+                subCategoryId,
                 items: createdItems.map((item) => ({
                     id: item._id,
                     name: item.name,
@@ -529,7 +530,7 @@ export const deleteAsset = async (req: any, res: Response) => {
 
 export const addLiabilities = async (req: any, res: Response) => {
     try {
-        const { items } = req.body;
+        const { subCategoryId, items } = req.body;
         const userId = req.user._id;
 
         const createdItems = [];
@@ -539,7 +540,7 @@ export const addLiabilities = async (req: any, res: Response) => {
             // Create liability item
             const liabilityItem = new AssetLiabilityItem({
                 userId,
-                categoryId: item.categoryId,
+                categoryId: subCategoryId,
                 name: item.name,
                 value: item.value,
                 lastUpdated: now,
@@ -564,6 +565,7 @@ export const addLiabilities = async (req: any, res: Response) => {
             logType: CONSTANTS.LOG_TYPES.user.liabilitiesAdded,
             details: {
                 itemsCount: items.length,
+                subCategoryId,
                 items: createdItems.map((item) => ({
                     id: item._id,
                     name: item.name,

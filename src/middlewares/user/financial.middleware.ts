@@ -8,48 +8,36 @@ import { saveErrorLog } from '../common/errorLog.middleware.js';
 
 export const isValidCategoryId: RequestHandler = async (req: any, res, next) => {
     try {
-        const { items } = req.body;
+        const { subCategoryId } = req.body;
 
-        if (!items || !Array.isArray(items) || items.length === 0) {
+        if (!subCategoryId || !isValidObjectId(subCategoryId)) {
             return sendResponse(res, {
                 statusCode: 400,
                 success: false,
-                message: 'Items array is required',
+                message: 'Invalid subCategoryId',
                 data: {},
             });
         }
 
-        // Check all category IDs
-        for (const item of items) {
-            if (!item.categoryId || !isValidObjectId(item.categoryId)) {
-                return sendResponse(res, {
-                    statusCode: 400,
-                    success: false,
-                    message: 'Invalid categoryId',
-                    data: {},
-                });
-            }
+        const category = await AssetLiabilityCategory.findById(subCategoryId);
 
-            const category = await AssetLiabilityCategory.findById(item.categoryId);
+        if (!category) {
+            return sendResponse(res, {
+                statusCode: 400,
+                success: false,
+                message: 'Category not found',
+                data: {},
+            });
+        }
 
-            if (!category) {
-                return sendResponse(res, {
-                    statusCode: 400,
-                    success: false,
-                    message: `Category not found for id: ${item.categoryId}`,
-                    data: {},
-                });
-            }
-
-            // Check if category has parent (must be subcategory)
-            if (!category.parentId) {
-                return sendResponse(res, {
-                    statusCode: 400,
-                    success: false,
-                    message: 'Items can only be added to subcategories',
-                    data: {},
-                });
-            }
+        // Check if category has parent (must be subcategory)
+        if (!category.parentId) {
+            return sendResponse(res, {
+                statusCode: 400,
+                success: false,
+                message: 'Items can only be added to subcategories, not parent categories',
+                data: {},
+            });
         }
 
         return next();
@@ -77,20 +65,17 @@ export const isValidCategoryId: RequestHandler = async (req: any, res, next) => 
 
 export const isValidAssetCategoryId: RequestHandler = async (req: any, res, next) => {
     try {
-        const { items } = req.body;
+        const { subCategoryId } = req.body;
 
-        // Check all categories are of type ASSET
-        for (const item of items) {
-            const category = await AssetLiabilityCategory.findById(item.categoryId);
+        const category = await AssetLiabilityCategory.findById(subCategoryId);
 
-            if (category && category.type !== 'ASSET') {
-                return sendResponse(res, {
-                    statusCode: 400,
-                    success: false,
-                    message: 'All categories must be of type ASSET',
-                    data: {},
-                });
-            }
+        if (category && category.type !== 'ASSET') {
+            return sendResponse(res, {
+                statusCode: 400,
+                success: false,
+                message: 'Category must be of type ASSET',
+                data: {},
+            });
         }
 
         return next();
@@ -118,20 +103,17 @@ export const isValidAssetCategoryId: RequestHandler = async (req: any, res, next
 
 export const isValidLiabilityCategoryId: RequestHandler = async (req: any, res, next) => {
     try {
-        const { items } = req.body;
+        const { subCategoryId } = req.body;
 
-        // Check all categories are of type LIABILITY
-        for (const item of items) {
-            const category = await AssetLiabilityCategory.findById(item.categoryId);
+        const category = await AssetLiabilityCategory.findById(subCategoryId);
 
-            if (category && category.type !== 'LIABILITY') {
-                return sendResponse(res, {
-                    statusCode: 400,
-                    success: false,
-                    message: 'All categories must be of type LIABILITY',
-                    data: {},
-                });
-            }
+        if (category && category.type !== 'LIABILITY') {
+            return sendResponse(res, {
+                statusCode: 400,
+                success: false,
+                message: 'Category must be of type LIABILITY',
+                data: {},
+            });
         }
 
         return next();
