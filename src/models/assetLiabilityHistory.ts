@@ -16,6 +16,9 @@ const assetLiabilityHistorySchema = new Schema<IAssetLiabilityHistory>(
     { timestamps: true }
 );
 
+// Indexes
+assetLiabilityHistorySchema.index({ itemId: 1, date: -1 });
+
 const AssetLiabilityHistory = model<IAssetLiabilityHistory>('assetLiabilityHistories', assetLiabilityHistorySchema);
 
 export default AssetLiabilityHistory;

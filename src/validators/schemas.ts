@@ -65,6 +65,44 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
     '/user/resend-otp': Joi.object().keys({
         email: Joi.string().trim().lowercase().email().required(),
     }),
+    '/financial/assets': Joi.object().keys({
+        items: Joi.array()
+            .min(1)
+            .max(10)
+            .items(
+                Joi.object().keys({
+                    categoryId: JoiObjectId().required(),
+                    name: Joi.string().trim().required(),
+                    value: Joi.number().min(0).required(),
+                })
+            )
+            .required(),
+    }),
+    '/financial/assets/:itemId': Joi.object()
+        .keys({
+            name: Joi.string().trim().optional(),
+            value: Joi.number().min(0).optional(),
+        })
+        .min(1),
+    '/financial/liabilities': Joi.object().keys({
+        items: Joi.array()
+            .min(1)
+            .max(10)
+            .items(
+                Joi.object().keys({
+                    categoryId: JoiObjectId().required(),
+                    name: Joi.string().trim().required(),
+                    value: Joi.number().min(0).required(),
+                })
+            )
+            .required(),
+    }),
+    '/financial/liabilities/:itemId': Joi.object()
+        .keys({
+            name: Joi.string().trim().optional(),
+            value: Joi.number().min(0).optional(),
+        })
+        .min(1),
 };
 
 export default schemas;

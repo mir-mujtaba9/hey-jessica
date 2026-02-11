@@ -20,6 +20,10 @@ const netWorthSnapshotSchema = new Schema<INetWorthSnapshot>(
     { timestamps: true }
 );
 
+// Indexes
+// Unique index to ensure one snapshot per user per month
+netWorthSnapshotSchema.index({ userId: 1, date: -1 }, { unique: true });
+
 const NetWorthSnapshot = model<INetWorthSnapshot>('netWorthSnapshots', netWorthSnapshotSchema);
 
 export default NetWorthSnapshot;

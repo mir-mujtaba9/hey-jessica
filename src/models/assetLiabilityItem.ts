@@ -22,6 +22,10 @@ const assetLiabilityItemSchema = new Schema<IAssetLiabilityItem>(
     { timestamps: true }
 );
 
+// Indexes
+assetLiabilityItemSchema.index({ userId: 1, categoryId: 1 });
+assetLiabilityItemSchema.index({ userId: 1, lastUpdated: -1 });
+
 const AssetLiabilityItem = model<IAssetLiabilityItem>('assetLiabilityItems', assetLiabilityItemSchema);
 
 export default AssetLiabilityItem;

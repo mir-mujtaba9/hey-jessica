@@ -22,6 +22,12 @@ export const CONSTANTS = {
             profileUpdated: 'user-profile-updated',
             questionnaireSubmitted: 'questionnaire-submitted',
             userResendOtp: 'user-resend-otp',
+            assetsAdded: 'user-assets-added',
+            assetUpdated: 'user-asset-updated',
+            assetDeleted: 'user-asset-deleted',
+            liabilitiesAdded: 'user-liabilities-added',
+            liabilityUpdated: 'user-liability-updated',
+            liabilityDeleted: 'user-liability-deleted',
         },
         admin: {
             // Minimal admin logs for now

@@ -18,6 +18,10 @@ const assetLiabilityCategorySchema = new Schema<IAssetLiabilityCategory>(
     { timestamps: true }
 );
 
+// Indexes for optimized category queries
+assetLiabilityCategorySchema.index({ type: 1, parentId: 1 });
+assetLiabilityCategorySchema.index({ parentId: 1 });
+
 const AssetLiabilityCategory = model<IAssetLiabilityCategory>('assetLiabilityCategories', assetLiabilityCategorySchema);
 
 export default AssetLiabilityCategory;
