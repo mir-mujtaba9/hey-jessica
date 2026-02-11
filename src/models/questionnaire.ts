@@ -9,6 +9,7 @@ export interface IQuestionOption {
 export interface IQuestionnaireStep {
     stepIndex: number;
     type: 'QUESTION' | 'DATA_INPUT';
+    heading: string;
     promptText: string;
     relatedFinancialField?: string | null;
     options?: IQuestionOption[];
@@ -37,6 +38,7 @@ const questionnaireStepSchema = new Schema<IQuestionnaireStep>(
     {
         stepIndex: { type: Number, required: true },
         type: { type: String, enum: ['QUESTION', 'DATA_INPUT'], required: true },
+        heading: { type: String, required: true },
         promptText: { type: String, required: true },
         relatedFinancialField: { type: String, default: null },
         options: { type: [questionOptionSchema], default: undefined },
