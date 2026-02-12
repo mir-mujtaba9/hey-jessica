@@ -106,8 +106,8 @@ export const addAssets = async (req: any, res: Response) => {
         const createdItems = [];
         const now = new Date();
 
-        for (const item of items) {
-            // Create asset item
+        // Create all items in parallel
+        const itemCreationPromises = items.map(async (item: any) => {
             const assetItem = new AssetLiabilityItem({
                 userId,
                 categoryId: subCategoryId,
@@ -116,7 +116,6 @@ export const addAssets = async (req: any, res: Response) => {
                 lastUpdated: now,
             });
             await assetItem.save();
-            createdItems.push(assetItem);
 
             // Create history entry
             const historyEntry = new AssetLiabilityHistory({
@@ -125,7 +124,12 @@ export const addAssets = async (req: any, res: Response) => {
                 date: now,
             });
             await historyEntry.save();
-        }
+
+            return assetItem;
+        });
+
+        const createdAssets = await Promise.all(itemCreationPromises);
+        createdItems.push(...createdAssets);
 
         // Recalculate net worth
         await recalculateNetWorth(userId, now);
@@ -186,12 +190,27 @@ export const fetchAssets = async (req: any, res: Response) => {
         const startOfMonth = currentMonth.startOf('month').toDate();
         const endOfMonth = currentMonth.endOf('month').toDate();
 
-        // Find the parent category by ID
-        const parentCategory = await AssetLiabilityCategory.findOne({
-            _id: categoryId,
-            type: 'ASSET',
-            parentId: null,
-        }).lean();
+        // Execute all queries in parallel
+        const [parentCategory, assetItems, subcategories] = await Promise.all([
+            // Find the parent category by ID
+            AssetLiabilityCategory.findOne({
+                _id: categoryId,
+                type: 'ASSET',
+                parentId: null,
+            }).lean(),
+            // Get all asset items for the month
+            AssetLiabilityItem.find({
+                userId,
+                lastUpdated: { $gte: startOfMonth, $lte: endOfMonth },
+            })
+                .populate('categoryId')
+                .lean(),
+            // Get subcategories (will be filtered after category check)
+            AssetLiabilityCategory.find({
+                type: 'ASSET',
+                parentId: { $ne: null },
+            }).lean(),
+        ]);
 
         if (!parentCategory) {
             return sendResponse(res, {
@@ -202,27 +221,19 @@ export const fetchAssets = async (req: any, res: Response) => {
             });
         }
 
-        // Get all asset items for the month
-        const assetItems = await AssetLiabilityItem.find({
-            userId,
-            lastUpdated: { $gte: startOfMonth, $lte: endOfMonth },
-        })
-            .populate('categoryId')
-            .lean();
+        // Filter subcategories for this parent category
+        const filteredSubcategories = subcategories.filter(
+            (sub: any) => sub.parentId?.toString() === parentCategory._id.toString()
+        );
 
         // Filter only assets
         const assets = assetItems.filter((item: any) => item.categoryId?.type === 'ASSET');
-
-        // Get subcategories for this parent category
-        const subcategories = await AssetLiabilityCategory.find({
-            parentId: parentCategory._id,
-        }).lean();
 
         // Calculate category total from all subcategories
         let categoryTotal = 0;
 
         // Build subcategories response
-        const subcategoriesData = subcategories.map((subcategory: any) => {
+        const subcategoriesData = filteredSubcategories.map((subcategory: any) => {
             const subcategoryItems = assets.filter(
                 (item: any) => item.categoryId._id.toString() === subcategory._id.toString()
             );
@@ -288,12 +299,17 @@ export const fetchAssetSubcategoryItems = async (req: any, res: Response) => {
         const startOfMonth = currentMonth.startOf('month').toDate();
         const endOfMonth = currentMonth.endOf('month').toDate();
 
-        // Find the parent category by ID
-        const parentCategory = await AssetLiabilityCategory.findOne({
-            _id: categoryId,
-            type: 'ASSET',
-            parentId: null,
-        }).lean();
+        // Execute category queries in parallel
+        const [parentCategory, subCategory] = await Promise.all([
+            // Find the parent category by ID
+            AssetLiabilityCategory.findOne({
+                _id: categoryId,
+                type: 'ASSET',
+                parentId: null,
+            }).lean(),
+            // Find the subcategory by ID
+            AssetLiabilityCategory.findById(subCategoryId).lean(),
+        ]);
 
         if (!parentCategory) {
             return sendResponse(res, {
@@ -304,14 +320,8 @@ export const fetchAssetSubcategoryItems = async (req: any, res: Response) => {
             });
         }
 
-        // Find the subcategory by ID
-        const subCategory = await AssetLiabilityCategory.findOne({
-            _id: subCategoryId,
-            type: 'ASSET',
-            parentId: parentCategory._id,
-        }).lean();
-
-        if (!subCategory) {
+        // Validate subcategory
+        if (!subCategory || subCategory.type !== 'ASSET' || subCategory.parentId?.toString() !== parentCategory._id.toString()) {
             return sendResponse(res, {
                 statusCode: 404,
                 success: false,
@@ -397,17 +407,21 @@ export const updateAsset = async (req: any, res: Response) => {
         if (value !== undefined) {
             assetItem.value = value;
             assetItem.lastUpdated = new Date();
+        }
 
-            // Create history entry
+        // Save item and create history entry in parallel
+        const savePromises: any[] = [assetItem.save()];
+        
+        if (value !== undefined) {
             const historyEntry = new AssetLiabilityHistory({
                 itemId: assetItem._id,
                 value,
                 date: new Date(),
             });
-            await historyEntry.save();
+            savePromises.push(historyEntry.save());
         }
 
-        await assetItem.save();
+        await Promise.all(savePromises);
 
         // Recalculate net worth
         await recalculateNetWorth(userId, new Date());
@@ -473,13 +487,11 @@ export const deleteAsset = async (req: any, res: Response) => {
             });
         }
 
-        // Delete history entries
-        await AssetLiabilityHistory.deleteMany({
-            itemId: assetItem._id,
-        });
-
-        // Recalculate net worth
-        await recalculateNetWorth(userId, new Date());
+        // Delete history entries and recalculate net worth in parallel
+        await Promise.all([
+            AssetLiabilityHistory.deleteMany({ itemId: assetItem._id }),
+            recalculateNetWorth(userId, new Date()),
+        ]);
 
         // Save action log
         await saveActionLog({
@@ -531,8 +543,8 @@ export const addLiabilities = async (req: any, res: Response) => {
         const createdItems = [];
         const now = new Date();
 
-        for (const item of items) {
-            // Create liability item
+        // Create all items in parallel
+        const itemCreationPromises = items.map(async (item: any) => {
             const liabilityItem = new AssetLiabilityItem({
                 userId,
                 categoryId: subCategoryId,
@@ -541,7 +553,6 @@ export const addLiabilities = async (req: any, res: Response) => {
                 lastUpdated: now,
             });
             await liabilityItem.save();
-            createdItems.push(liabilityItem);
 
             // Create history entry
             const historyEntry = new AssetLiabilityHistory({
@@ -550,7 +561,12 @@ export const addLiabilities = async (req: any, res: Response) => {
                 date: now,
             });
             await historyEntry.save();
-        }
+
+            return liabilityItem;
+        });
+
+        const createdLiabilities = await Promise.all(itemCreationPromises);
+        createdItems.push(...createdLiabilities);
 
         // Recalculate net worth
         await recalculateNetWorth(userId, now);
@@ -611,8 +627,23 @@ export const fetchLiabilities = async (req: any, res: Response) => {
         const startOfMonth = currentMonth.startOf('month').toDate();
         const endOfMonth = currentMonth.endOf('month').toDate();
 
-        // Find the parent category by ID
-        const parentCategory = await AssetLiabilityCategory.findById(categoryId).lean();
+        // Execute all queries in parallel
+        const [parentCategory, liabilityItems, subcategories] = await Promise.all([
+            // Find the parent category by ID
+            AssetLiabilityCategory.findById(categoryId).lean(),
+            // Get all liability items for the month
+            AssetLiabilityItem.find({
+                userId,
+                lastUpdated: { $gte: startOfMonth, $lte: endOfMonth },
+            })
+                .populate('categoryId')
+                .lean(),
+            // Get subcategories (will be filtered after category check)
+            AssetLiabilityCategory.find({
+                type: 'LIABILITY',
+                parentId: { $ne: null },
+            }).lean(),
+        ]);
 
         if (!parentCategory) {
             return sendResponse(res, {
@@ -623,29 +654,21 @@ export const fetchLiabilities = async (req: any, res: Response) => {
             });
         }
 
-        // Get all liability items for the month
-        const liabilityItems = await AssetLiabilityItem.find({
-            userId,
-            lastUpdated: { $gte: startOfMonth, $lte: endOfMonth },
-        })
-            .populate('categoryId')
-            .lean();
+        // Filter subcategories for this parent category
+        const filteredSubcategories = subcategories.filter(
+            (sub: any) => sub.parentId?.toString() === parentCategory._id.toString()
+        );
 
         // Filter only liabilities
         const liabilities = liabilityItems.filter(
             (item: any) => item.categoryId?.type === 'LIABILITY'
         );
 
-        // Get subcategories for this parent category
-        const subcategories = await AssetLiabilityCategory.find({
-            parentId: parentCategory._id,
-        }).lean();
-
         // Calculate category total from all subcategories
         let categoryTotal = 0;
 
         // Build subcategories response
-        const subcategoriesData = subcategories.map((subcategory: any) => {
+        const subcategoriesData = filteredSubcategories.map((subcategory: any) => {
             const subcategoryItems = liabilities.filter(
                 (item: any) => item.categoryId._id.toString() === subcategory._id.toString()
             );
@@ -711,12 +734,17 @@ export const fetchLiabilitySubcategoryItems = async (req: any, res: Response) =>
         const startOfMonth = currentMonth.startOf('month').toDate();
         const endOfMonth = currentMonth.endOf('month').toDate();
 
-        // Find the parent category by ID
-        const parentCategory = await AssetLiabilityCategory.findOne({
-            _id: categoryId,
-            type: 'LIABILITY',
-            parentId: null,
-        }).lean();
+        // Execute category queries in parallel
+        const [parentCategory, subCategory] = await Promise.all([
+            // Find the parent category by ID
+            AssetLiabilityCategory.findOne({
+                _id: categoryId,
+                type: 'LIABILITY',
+                parentId: null,
+            }).lean(),
+            // Find the subcategory by ID
+            AssetLiabilityCategory.findById(subCategoryId).lean(),
+        ]);
 
         if (!parentCategory) {
             return sendResponse(res, {
@@ -727,14 +755,8 @@ export const fetchLiabilitySubcategoryItems = async (req: any, res: Response) =>
             });
         }
 
-        // Find the subcategory by ID
-        const subCategory = await AssetLiabilityCategory.findOne({
-            _id: subCategoryId,
-            type: 'LIABILITY',
-            parentId: parentCategory._id,
-        }).lean();
-
-        if (!subCategory) {
+        // Validate subcategory
+        if (!subCategory || subCategory.type !== 'LIABILITY' || subCategory.parentId?.toString() !== parentCategory._id.toString()) {
             return sendResponse(res, {
                 statusCode: 404,
                 success: false,
@@ -820,17 +842,21 @@ export const updateLiability = async (req: any, res: Response) => {
         if (value !== undefined) {
             liabilityItem.value = value;
             liabilityItem.lastUpdated = new Date();
+        }
 
-            // Create history entry
+        // Save item and create history entry in parallel
+        const savePromises: any[] = [liabilityItem.save()];
+        
+        if (value !== undefined) {
             const historyEntry = new AssetLiabilityHistory({
                 itemId: liabilityItem._id,
                 value,
                 date: new Date(),
             });
-            await historyEntry.save();
+            savePromises.push(historyEntry.save());
         }
 
-        await liabilityItem.save();
+        await Promise.all(savePromises);
 
         // Recalculate net worth
         await recalculateNetWorth(userId, new Date());
@@ -896,13 +922,11 @@ export const deleteLiability = async (req: any, res: Response) => {
             });
         }
 
-        // Delete history entries
-        await AssetLiabilityHistory.deleteMany({
-            itemId: liabilityItem._id,
-        });
-
-        // Recalculate net worth
-        await recalculateNetWorth(userId, new Date());
+        // Delete history entries and recalculate net worth in parallel
+        await Promise.all([
+            AssetLiabilityHistory.deleteMany({ itemId: liabilityItem._id }),
+            recalculateNetWorth(userId, new Date()),
+        ]);
 
         // Save action log
         await saveActionLog({
@@ -1524,10 +1548,10 @@ export const addBudgetItems = async (req: any, res: Response) => {
         // Get or create current month budget
         const budget = await getOrCreateMonthlyBudget(userId, month, year);
 
-        const createdItems = [];
         const now = new Date();
 
-        for (const item of items) {
+        // Create all items in parallel
+        const itemCreationPromises = items.map(async (item: any) => {
             const lineItem = new BudgetLineItem({
                 budgetId: budget?._id,
                 categoryId: category._id,
@@ -1537,8 +1561,10 @@ export const addBudgetItems = async (req: any, res: Response) => {
                 lastUpdated: now,
             });
             await lineItem.save();
-            createdItems.push(lineItem);
-        }
+            return lineItem;
+        });
+
+        const createdItems = await Promise.all(itemCreationPromises);
 
         // Recalculate budget totals
         await recalculateBudgetTotals(budget?._id);
@@ -1630,10 +1656,11 @@ export const updateBudgetItem = async (req: any, res: Response) => {
         if (actual !== undefined) lineItem.actualAmount = actual;
         lineItem.lastUpdated = new Date();
 
-        await lineItem.save();
-
-        // Recalculate budget totals
-        await recalculateBudgetTotals(lineItem.budgetId);
+        // Save item and recalculate totals in parallel
+        await Promise.all([
+            lineItem.save(),
+            recalculateBudgetTotals(lineItem.budgetId),
+        ]);
 
         // Save action log
         await saveActionLog({
@@ -1709,10 +1736,12 @@ export const deleteBudgetItem = async (req: any, res: Response) => {
         }
 
         const budgetId = lineItem.budgetId;
-        await BudgetLineItem.findByIdAndDelete(itemId);
-
-        // Recalculate budget totals
-        await recalculateBudgetTotals(budgetId);
+        
+        // Delete item and recalculate totals in parallel
+        await Promise.all([
+            BudgetLineItem.findByIdAndDelete(itemId),
+            recalculateBudgetTotals(budgetId),
+        ]);
 
         // Save action log
         await saveActionLog({
