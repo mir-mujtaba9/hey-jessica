@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import {
-    fetchCategories,
     addAssets,
     fetchAssets,
     updateAsset,
@@ -9,9 +8,8 @@ import {
     fetchLiabilities,
     updateLiability,
     deleteLiability,
-    fetchCurrentNetWorth,
-    fetchNetWorthHistory,
-    fetchFinancialDashboard,
+    fetchNetWorthStatement,
+    fetchNetWorthOverview,
 } from '../../controllers/user/financial.controller.js';
 
 import schemaValidator from '../../validators/schemaValidator.js';
@@ -25,9 +23,6 @@ import {
 
 const router = Router();
 
-// ==================== CATEGORY ROUTES ====================
-router.get('/categories', auth, fetchCategories);
-
 // ==================== ASSET ROUTES ====================
 router.post(
     '/assets',
@@ -38,7 +33,7 @@ router.post(
     addAssets
 );
 
-router.get('/assets', auth, fetchAssets);
+router.get('/assets/:categoryName', auth, fetchAssets);
 
 router.put(
     '/assets/:itemId',
@@ -60,7 +55,7 @@ router.post(
     addLiabilities
 );
 
-router.get('/liabilities', auth, fetchLiabilities);
+router.get('/liabilities/:categoryName', auth, fetchLiabilities);
 
 router.put(
     '/liabilities/:itemId',
@@ -73,11 +68,8 @@ router.put(
 router.delete('/liabilities/:itemId', auth, isValidItemId, deleteLiability);
 
 // ==================== NET WORTH ROUTES ====================
-router.get('/net-worth/current', auth, fetchCurrentNetWorth);
+router.get('/net-worth-overview', auth, fetchNetWorthOverview);
 
-router.get('/net-worth/history', auth, fetchNetWorthHistory);
-
-// ==================== DASHBOARD ROUTE ====================
-router.get('/dashboard', auth, fetchFinancialDashboard);
+router.get('/net-worth-statement', auth, fetchNetWorthStatement);
 
 export default router;

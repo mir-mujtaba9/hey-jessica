@@ -93,85 +93,6 @@ const recalculateNetWorth = async (userId: any, date: Date) => {
     }
 };
 
-// ==================== CATEGORY APIS ====================
-
-export const fetchCategories = async (req: any, res: Response) => {
-    try {
-        // Optimized: Fetch only required fields and use indexed queries
-        const [assetParents, liabilityParents, assetSubs, liabilitySubs] = await Promise.all([
-            AssetLiabilityCategory.find(
-                { type: 'ASSET', parentId: null },
-                { name: 1 }
-            ).lean(),
-            AssetLiabilityCategory.find(
-                { type: 'LIABILITY', parentId: null },
-                { name: 1 }
-            ).lean(),
-            AssetLiabilityCategory.find(
-                { type: 'ASSET', parentId: { $ne: null } },
-                { name: 1, parentId: 1 }
-            ).lean(),
-            AssetLiabilityCategory.find(
-                { type: 'LIABILITY', parentId: { $ne: null } },
-                { name: 1, parentId: 1 }
-            ).lean(),
-        ]);
-
-        // Build asset tree
-        const assets = assetParents.map((parent) => ({
-            id: parent._id,
-            name: parent.name,
-            subcategories: assetSubs
-                .filter((sub) => sub.parentId?.toString() === parent._id.toString())
-                .map((sub) => ({
-                    id: sub._id,
-                    name: sub.name,
-                })),
-        }));
-
-        // Build liability tree
-        const liabilities = liabilityParents.map((parent) => ({
-            id: parent._id,
-            name: parent.name,
-            subcategories: liabilitySubs
-                .filter((sub) => sub.parentId?.toString() === parent._id.toString())
-                .map((sub) => ({
-                    id: sub._id,
-                    name: sub.name,
-                })),
-        }));
-
-        return sendResponse(res, {
-            statusCode: 200,
-            success: true,
-            message: 'Categories fetched successfully',
-            data: {
-                assets,
-                liabilities,
-            },
-        });
-    } catch (err: any) {
-        saveErrorLog({
-            endpoint: req.originalUrl,
-            params: Object.assign({
-                urlParams: req.params,
-                queryParams: req.query,
-                bodyParams: req.body,
-            }),
-            errDetails: err,
-            userId: req.user ? req.user._id : null,
-            adminId: null,
-        });
-
-        return sendResponse(res, {
-            statusCode: 500,
-            success: false,
-            message: 'Error occurred. Please try again later.',
-            data: {},
-        });
-    }
-};
-
 // ==================== ASSET APIS ====================
 
 export const addAssets = async (req: any, res: Response) => {
@@ -255,9 +176,28 @@ export const addAssets = async (req: any, res: Response) => {
 export const fetchAssets = async (req: any, res: Response) => {
     try {
         const userId = req.user._id;
-        // Default to current month if no month provided
-        const monthString = req.query.month || dayjs().format('YYYY-MM');
-        const { startOfMonth, endOfMonth } = getMonthRange(monthString);
+        const { categoryName } = req.params;
+        
+        // Always use current month
+        const currentMonth = dayjs();
+        const startOfMonth = currentMonth.startOf('month').toDate();
+        const endOfMonth = currentMonth.endOf('month').toDate();
+
+        // Find the parent category by name
+        const parentCategory = await AssetLiabilityCategory.findOne({
+            type: 'ASSET',
+            parentId: null,
+            name: { $regex: new RegExp(`^${categoryName}$`, 'i') },
+        }).lean();
+
+        if (!parentCategory) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'Asset category not found',
+                data: {},
+            });
+        }
 
         // Get all asset items for the month
         const assetItems = await AssetLiabilityItem.find({
@@ -270,89 +210,48 @@ export const fetchAssets = async (req: any, res: Response) => {
         // Filter only assets
         const assets = assetItems.filter((item: any) => item.categoryId?.type === 'ASSET');
 
-        // Calculate total assets
-        const totalAssets = assets.reduce((sum, item: any) => sum + (item.value || 0), 0);
-
-        // Get previous month data for comparison
-        const previousMonth = dayjs(monthString).subtract(1, 'month');
-        const previousSnapshot = await NetWorthSnapshot.findOne({
-            userId,
-            date: {
-                $gte: previousMonth.startOf('month').toDate(),
-                $lte: previousMonth.endOf('month').toDate(),
-            },
+        // Get subcategories for this parent category
+        const subcategories = await AssetLiabilityCategory.find({
+            parentId: parentCategory._id,
         }).lean();
 
-        const changeFromLastMonth = previousSnapshot
-            ? calculateChange(totalAssets, previousSnapshot.totalAssets)
-            : { amount: 0, percentage: 0 };
+        // Calculate category total from all subcategories
+        let categoryTotal = 0;
 
-        // Get all parent categories (assets only)
-        const parentCategories = await AssetLiabilityCategory.find({
-            type: 'ASSET',
-            parentId: null,
-        }).lean();
+        // Build subcategories response
+        const subcategoriesData = subcategories.map((subcategory: any) => {
+            const subcategoryItems = assets.filter(
+                (item: any) => item.categoryId._id.toString() === subcategory._id.toString()
+            );
 
-        // Build response with hierarchical structure
-        const categories = await Promise.all(
-            parentCategories.map(async (parent: any) => {
-                // Get subcategories
-                const subcategories = await AssetLiabilityCategory.find({
-                    parentId: parent._id,
-                }).lean();
+            const subcategoryTotal = subcategoryItems.reduce(
+                (sum: number, item: any) => sum + (item.value || 0),
+                0
+            );
+            categoryTotal += subcategoryTotal;
 
-                const categoryItems = [];
-                let categoryTotal = 0;
+            return {
+                subcategoryId: subcategory._id,
+                subcategoryName: subcategory.name,
+                amount: Math.round(subcategoryTotal * 100) / 100,
+                percentage: 0, // Will be calculated after categoryTotal is known
+            };
+        });
 
-                // Get items for each subcategory
-                for (const subcategory of subcategories) {
-                    const subcategoryItems = assets.filter(
-                        (item: any) => item.categoryId._id.toString() === subcategory._id.toString()
-                    );
-
-                    const subcategoryTotal = subcategoryItems.reduce(
-                        (sum: number, item: any) => sum + (item.value || 0),
-                        0
-                    );
-                    categoryTotal += subcategoryTotal;
-
-                    if (subcategoryItems.length > 0) {
-                        categoryItems.push({
-                            subcategoryId: subcategory._id,
-                            subcategoryName: subcategory.name,
-                            items: subcategoryItems.map((item: any) => ({
-                                id: item._id,
-                                name: item.name,
-                                value: item.value,
-                                percentage: calculatePercentage(item.value, subcategoryTotal),
-                                lastUpdated: item.lastUpdated,
-                            })),
-                        });
-                    }
-                }
-
-                return {
-                    id: parent._id,
-                    name: parent.name,
-                    total: categoryTotal,
-                    percentage: calculatePercentage(categoryTotal, totalAssets),
-                    subcategories: categoryItems,
-                };
-            })
-        );
-
-        // Filter out empty categories
-        const filteredCategories = categories.filter((cat) => cat.total > 0);
+        // Update percentages based on category total
+        subcategoriesData.forEach((sub) => {
+            sub.percentage = calculatePercentage(sub.amount, categoryTotal);
+        });
 
         return sendResponse(res, {
             statusCode: 200,
             success: true,
-            message: 'Assets fetched successfully',
+            message: 'Asset subcategories fetched successfully',
             data: {
-                month: monthString,
-                totalAssets,
-                changeFromLastMonth,
-                categories: filteredCategories,
+                categoryId: parentCategory._id,
+                categoryName: parentCategory.name,
+                categoryTotal: Math.round(categoryTotal * 100) / 100,
+                subcategories: subcategoriesData,
             },
         });
     } catch (err: any) {
@@ -609,9 +508,28 @@ export const addLiabilities = async (req: any, res: Response) => {
 export const fetchLiabilities = async (req: any, res: Response) => {
     try {
         const userId = req.user._id;
-        // Default to current month if no month provided
-        const monthString = req.query.month || dayjs().format('YYYY-MM');
-        const { startOfMonth, endOfMonth } = getMonthRange(monthString);
+        const { categoryName } = req.params;
+        
+        // Always use current month
+        const currentMonth = dayjs();
+        const startOfMonth = currentMonth.startOf('month').toDate();
+        const endOfMonth = currentMonth.endOf('month').toDate();
+
+        // Find the parent category by name
+        const parentCategory = await AssetLiabilityCategory.findOne({
+            type: 'LIABILITY',
+            parentId: null,
+            name: { $regex: new RegExp(`^${categoryName}$`, 'i') },
+        }).lean();
+
+        if (!parentCategory) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'Liability category not found',
+                data: {},
+            });
+        }
 
         // Get all liability items for the month
         const liabilityItems = await AssetLiabilityItem.find({
@@ -626,93 +544,48 @@ export const fetchLiabilities = async (req: any, res: Response) => {
             (item: any) => item.categoryId?.type === 'LIABILITY'
         );
 
-        // Calculate total liabilities
-        const totalLiabilities = liabilities.reduce(
-            (sum, item: any) => sum + (item.value || 0),
-            0
-        );
-
-        // Get previous month data for comparison
-        const previousMonth = dayjs(monthString).subtract(1, 'month');
-        const previousSnapshot = await NetWorthSnapshot.findOne({
-            userId,
-            date: {
-                $gte: previousMonth.startOf('month').toDate(),
-                $lte: previousMonth.endOf('month').toDate(),
-            },
+        // Get subcategories for this parent category
+        const subcategories = await AssetLiabilityCategory.find({
+            parentId: parentCategory._id,
         }).lean();
 
-        const changeFromLastMonth = previousSnapshot
-            ? calculateChange(totalLiabilities, previousSnapshot.totalLiabilities)
-            : { amount: 0, percentage: 0 };
+        // Calculate category total from all subcategories
+        let categoryTotal = 0;
 
-        // Get all parent categories (liabilities only)
-        const parentCategories = await AssetLiabilityCategory.find({
-            type: 'LIABILITY',
-            parentId: null,
-        }).lean();
+        // Build subcategories response
+        const subcategoriesData = subcategories.map((subcategory: any) => {
+            const subcategoryItems = liabilities.filter(
+                (item: any) => item.categoryId._id.toString() === subcategory._id.toString()
+            );
 
-        // Build response with hierarchical structure
-        const categories = await Promise.all(
-            parentCategories.map(async (parent: any) => {
-                // Get subcategories
-                const subcategories = await AssetLiabilityCategory.find({
-                    parentId: parent._id,
-                }).lean();
+            const subcategoryTotal = subcategoryItems.reduce(
+                (sum: number, item: any) => sum + (item.value || 0),
+                0
+            );
+            categoryTotal += subcategoryTotal;
 
-                const categoryItems = [];
-                let categoryTotal = 0;
+            return {
+                subcategoryId: subcategory._id,
+                subcategoryName: subcategory.name,
+                amount: Math.round(subcategoryTotal * 100) / 100,
+                percentage: 0, // Will be calculated after categoryTotal is known
+            };
+        });
 
-                // Get items for each subcategory
-                for (const subcategory of subcategories) {
-                    const subcategoryItems = liabilities.filter(
-                        (item: any) =>
-                            item.categoryId._id.toString() === subcategory._id.toString()
-                    );
-
-                    const subcategoryTotal = subcategoryItems.reduce(
-                        (sum: number, item: any) => sum + (item.value || 0),
-                        0
-                    );
-                    categoryTotal += subcategoryTotal;
-
-                    if (subcategoryItems.length > 0) {
-                        categoryItems.push({
-                            subcategoryId: subcategory._id,
-                            subcategoryName: subcategory.name,
-                            items: subcategoryItems.map((item: any) => ({
-                                id: item._id,
-                                name: item.name,
-                                value: item.value,
-                                percentage: calculatePercentage(item.value, subcategoryTotal),
-                                lastUpdated: item.lastUpdated,
-                            })),
-                        });
-                    }
-                }
-
-                return {
-                    id: parent._id,
-                    name: parent.name,
-                    total: categoryTotal,
-                    percentage: calculatePercentage(categoryTotal, totalLiabilities),
-                    subcategories: categoryItems,
-                };
-            })
-        );
-
-        // Filter out empty categories
-        const filteredCategories = categories.filter((cat) => cat.total > 0);
+        // Update percentages based on category total
+        subcategoriesData.forEach((sub) => {
+            sub.percentage = calculatePercentage(sub.amount, categoryTotal);
+        });
 
         return sendResponse(res, {
             statusCode: 200,
             success: true,
-            message: 'Liabilities fetched successfully',
+            message: 'Liability subcategories fetched successfully',
             data: {
-                month: monthString,
-                totalLiabilities,
-                changeFromLastMonth,
-                categories: filteredCategories,
+                categoryId: parentCategory._id,
+                categoryName: parentCategory.name,
+                categoryTotal: Math.round(categoryTotal * 100) / 100,
+                subcategories: subcategoriesData,
             },
         });
     } catch (err: any) {
@@ -886,32 +759,71 @@ export const deleteLiability = async (req: any, res: Response) => {
     }
 };
 
-// ==================== NET WORTH APIS ====================
+// ==================== COMPREHENSIVE NET WORTH STATEMENT API ====================
 
-export const fetchCurrentNetWorth = async (req: any, res: Response) => {
+export const fetchNetWorthStatement = async (req: any, res: Response) => {
     try {
         const userId = req.user._id;
         const currentMonth = dayjs();
 
-        // Get current month snapshot
-        const currentSnapshot = await NetWorthSnapshot.findOne({
-            userId,
-            date: {
-                $gte: currentMonth.startOf('month').toDate(),
-                $lte: currentMonth.endOf('month').toDate(),
-            },
-        }).lean();
+        // Calculate date ranges for queries
+        const startDate = currentMonth.subtract(11, 'month').startOf('month').toDate();
+        const currentMonthStart = currentMonth.startOf('month').toDate();
+        const currentMonthEnd = currentMonth.endOf('month').toDate();
+        const previousMonthStart = currentMonth.subtract(1, 'month').startOf('month').toDate();
+        const previousMonthEnd = currentMonth.subtract(1, 'month').endOf('month').toDate();
 
-        // Get previous month snapshot
-        const previousMonth = currentMonth.subtract(1, 'month');
-        const previousSnapshot = await NetWorthSnapshot.findOne({
-            userId,
-            date: {
-                $gte: previousMonth.startOf('month').toDate(),
-                $lte: previousMonth.endOf('month').toDate(),
-            },
-        }).lean();
+        // Execute all queries in parallel for optimal performance
+        const [
+            currentSnapshot,
+            previousSnapshot,
+            historicalSnapshots,
+            currentMonthItems,
+            assetParentCategories,
+            liabilityParentCategories,
+            allSubcategories,
+        ] = await Promise.all([
+            // Current month snapshot
+            NetWorthSnapshot.findOne({
+                userId,
+                date: { $gte: currentMonthStart, $lte: currentMonthEnd },
+            }).lean(),
+            // Previous month snapshot
+            NetWorthSnapshot.findOne({
+                userId,
+                date: { $gte: previousMonthStart, $lte: previousMonthEnd },
+            }).lean(),
+            // Last 12 months snapshots
+            NetWorthSnapshot.find({
+                userId,
+                date: { $gte: startDate },
+            })
+                .sort({ date: 1 })
+                .lean(),
+            // Current month items for category breakdown
+            AssetLiabilityItem.find({
+                userId,
+                lastUpdated: { $gte: currentMonthStart, $lte: currentMonthEnd },
+            })
+                .populate('categoryId')
+                .lean(),
+            // Asset parent categories
+            AssetLiabilityCategory.find({
+                type: 'ASSET',
+                parentId: null,
+            }).lean(),
+            // Liability parent categories
+            AssetLiabilityCategory.find({
+                type: 'LIABILITY',
+                parentId: null,
+            }).lean(),
+            // All subcategories (both asset and liability)
+            AssetLiabilityCategory.find({
+                parentId: { $ne: null },
+            }).lean(),
+        ]);
 
+        // Process current and previous values
         const current = currentSnapshot || {
             netWorth: 0,
             totalAssets: 0,
@@ -924,29 +836,127 @@ export const fetchCurrentNetWorth = async (req: any, res: Response) => {
             totalLiabilities: 0,
         };
 
+        // Separate assets and liabilities from current month items
+        const currentAssets = currentMonthItems.filter((item: any) => item.categoryId?.type === 'ASSET');
+        const currentLiabilities = currentMonthItems.filter((item: any) => item.categoryId?.type === 'LIABILITY');
+
+        // Create a map of subcategories for faster lookup
+        const subcategoryMap = new Map();
+        allSubcategories.forEach((sub: any) => {
+            subcategoryMap.set(sub._id.toString(), sub);
+        });
+
+        // Build asset category percentages with parallel processing
+        const assetCategoryData = assetParentCategories.map((parent: any) => {
+            // Get all subcategories for this parent
+            const parentSubcategories = allSubcategories.filter(
+                (sub: any) => sub.parentId?.toString() === parent._id.toString()
+            );
+
+            // Calculate total for this category
+            let categoryTotal = 0;
+            parentSubcategories.forEach((sub: any) => {
+                const subcategoryItems = currentAssets.filter(
+                    (item: any) => item.categoryId._id.toString() === sub._id.toString()
+                );
+                const subcategoryTotal = subcategoryItems.reduce(
+                    (sum: number, item: any) => sum + (item.value || 0),
+                    0
+                );
+                categoryTotal += subcategoryTotal;
+            });
+
+            return {
+                categoryId: parent._id,
+                categoryName: parent.name,
+                amount: Math.round(categoryTotal * 100) / 100,
+                percentage: calculatePercentage(categoryTotal, current.totalAssets),
+            };
+        });
+
+        // Build liability category percentages with parallel processing
+        const liabilityCategoryData = liabilityParentCategories.map((parent: any) => {
+            // Get all subcategories for this parent
+            const parentSubcategories = allSubcategories.filter(
+                (sub: any) => sub.parentId?.toString() === parent._id.toString()
+            );
+
+            // Calculate total for this category
+            let categoryTotal = 0;
+            parentSubcategories.forEach((sub: any) => {
+                const subcategoryItems = currentLiabilities.filter(
+                    (item: any) => item.categoryId._id.toString() === sub._id.toString()
+                );
+                const subcategoryTotal = subcategoryItems.reduce(
+                    (sum: number, item: any) => sum + (item.value || 0),
+                    0
+                );
+                categoryTotal += subcategoryTotal;
+            });
+
+            return {
+                categoryId: parent._id,
+                categoryName: parent.name,
+                amount: Math.round(categoryTotal * 100) / 100,
+                percentage: calculatePercentage(categoryTotal, current.totalLiabilities),
+            };
+        });
+
+        // Format historical data for last 12 months
+        // Create a map of existing snapshots
+        const snapshotMap = new Map();
+        historicalSnapshots.forEach((snapshot) => {
+            const month = dayjs(snapshot.date).format('YYYY-MM');
+            snapshotMap.set(month, snapshot);
+        });
+
+        // Generate all 12 months ensuring each month is present
+        const netWorthByMonth = [];
+        const assetsByMonth = [];
+        const liabilitiesByMonth = [];
+
+        for (let i = 11; i >= 0; i--) {
+            const month = currentMonth.subtract(i, 'month').format('YYYY-MM');
+            const snapshot = snapshotMap.get(month);
+
+            netWorthByMonth.push({
+                month,
+                amount: snapshot ? Math.round(snapshot.netWorth * 100) / 100 : 0,
+            });
+
+            assetsByMonth.push({
+                month,
+                amount: snapshot ? Math.round(snapshot.totalAssets * 100) / 100 : 0,
+            });
+
+            liabilitiesByMonth.push({
+                month,
+                amount: snapshot ? Math.round(snapshot.totalLiabilities * 100) / 100 : 0,
+            });
+        }
+
+        // Build comprehensive response
         return sendResponse(res, {
             statusCode: 200,
             success: true,
-            message: 'Net worth fetched successfully',
+            message: 'Net worth statement fetched successfully',
             data: {
                 currentMonth: currentMonth.format('YYYY-MM'),
-                netWorth: current.netWorth,
-                totalAssets: current.totalAssets,
-                totalLiabilities: current.totalLiabilities,
+                current: {
+                    assets: Math.round(current.totalAssets * 100) / 100,
+                    liabilities: Math.round(current.totalLiabilities * 100) / 100,
+                    netWorth: Math.round(current.netWorth * 100) / 100,
+                },
                 changeFromLastMonth: {
-                    netWorth: calculateChange(current.netWorth, previous.netWorth),
                     assets: calculateChange(current.totalAssets, previous.totalAssets),
-                    liabilities: calculateChange(
-                        current.totalLiabilities,
-                        previous.totalLiabilities
-                    ),
+                    liabilities: calculateChange(current.totalLiabilities, previous.totalLiabilities),
+                    netWorth: calculateChange(current.netWorth, previous.netWorth),
                 },
-                lastMonth: {
-                    month: previousMonth.format('YYYY-MM'),
-                    netWorth: previous.netWorth,
-                    totalAssets: previous.totalAssets,
-                    totalLiabilities: previous.totalLiabilities,
-                },
+                netWorthByMonth,
+                assetCategoryBreakdown: assetCategoryData,
+                liabilityCategoryBreakdown: liabilityCategoryData,
+                assetsByMonth,
+                liabilitiesByMonth,
             },
         });
     } catch (err: any) {
@@ -971,83 +981,33 @@ export const fetchCurrentNetWorth = async (req: any, res: Response) => {
     }
 };
 
-export const fetchNetWorthHistory = async (req: any, res: Response) => {
+// ==================== NET WORTH OVERVIEW API ====================
+
+export const fetchNetWorthOverview = async (req: any, res: Response) => {
     try {
         const userId = req.user._id;
-        const months = parseInt(req.query.months as string) || 6;
+        const currentMonth = dayjs();
 
-        // Get snapshots for last N months
-        const startDate = dayjs().subtract(months - 1, 'month').startOf('month').toDate();
+        const currentMonthStart = currentMonth.startOf('month').toDate();
+        const currentMonthEnd = currentMonth.endOf('month').toDate();
+        const previousMonthStart = currentMonth.subtract(1, 'month').startOf('month').toDate();
+        const previousMonthEnd = currentMonth.subtract(1, 'month').endOf('month').toDate();
 
-        const snapshots = await NetWorthSnapshot.find({
-            userId,
-            date: { $gte: startDate },
-        })
-            .sort({ date: 1 })
-            .lean();
+        // Execute queries in parallel for optimal performance
+        const [currentSnapshot, previousSnapshot] = await Promise.all([
+            // Current month snapshot
+            NetWorthSnapshot.findOne({
+                userId,
+                date: { $gte: currentMonthStart, $lte: currentMonthEnd },
+            }).lean(),
+            // Previous month snapshot
+            NetWorthSnapshot.findOne({
+                userId,
+                date: { $gte: previousMonthStart, $lte: previousMonthEnd },
+            }).lean(),
+        ]);
 
-        const formattedSnapshots = snapshots.map((snapshot) => ({
-            month: dayjs(snapshot.date).format('YYYY-MM'),
-            netWorth: snapshot.netWorth,
-            totalAssets: snapshot.totalAssets,
-            totalLiabilities: snapshot.totalLiabilities,
-        }));
-
-        return sendResponse(res, {
-            statusCode: 200,
-            success: true,
-            message: 'Net worth history fetched successfully',
-            data: {
-                snapshots: formattedSnapshots,
-            },
-        });
-    } catch (err: any) {
-        saveErrorLog({
-            endpoint: req.originalUrl,
-            params: Object.assign({
-                urlParams: req.params,
-                queryParams: req.query,
-                bodyParams: req.body,
-            }),
-            errDetails: err,
-            userId: req.user ? req.user._id : null,
-            adminId: null,
-        });
-
-        return sendResponse(res, {
-            statusCode: 500,
-            success: false,
-            message: 'Error occurred. Please try again later.',
-            data: {},
-        });
-    }
-};
-
-// ==================== DASHBOARD API ====================
-
-export const fetchFinancialDashboard = async (req: any, res: Response) => {
-    try {
-        const userId = req.user._id;
-        // Default to current month if no month provided
-        const monthString = req.query.month || dayjs().format('YYYY-MM');
-        const { startOfMonth, endOfMonth } = getMonthRange(monthString);
-
-        // Get current month snapshot
-        const currentSnapshot = await NetWorthSnapshot.findOne({
-            userId,
-            date: { $gte: startOfMonth, $lte: endOfMonth },
-        }).lean();
-
-        // Get previous month snapshot
-        const previousMonth = dayjs(monthString).subtract(1, 'month');
-        const previousSnapshot = await NetWorthSnapshot.findOne({
-            userId,
-            date: {
-                $gte: previousMonth.startOf('month').toDate(),
-                $lte: previousMonth.endOf('month').toDate(),
-            },
-        }).lean();
-
+        // Process current and previous values
         const current = currentSnapshot || {
             netWorth: 0,
             totalAssets: 0,
@@ -1060,155 +1020,21 @@ export const fetchFinancialDashboard = async (req: any, res: Response) => {
             totalLiabilities: 0,
         };
 
-        // Get asset and liability details
-        const allItems = await AssetLiabilityItem.find({
-            userId,
-            lastUpdated: { $gte: startOfMonth, $lte: endOfMonth },
-        })
-            .populate('categoryId')
-            .lean();
-
-        const assets = allItems.filter((item: any) => item.categoryId?.type === 'ASSET');
-        const liabilities = allItems.filter((item: any) => item.categoryId?.type === 'LIABILITY');
-
-        // Build asset categories
-        const assetParentCategories = await AssetLiabilityCategory.find({
-            type: 'ASSET',
-            parentId: null,
-        }).lean();
-
-        const assetCategories = await Promise.all(
-            assetParentCategories.map(async (parent: any) => {
-                const subcategories = await AssetLiabilityCategory.find({
-                    parentId: parent._id,
-                }).lean();
-
-                const categoryItems = [];
-                let categoryTotal = 0;
-
-                for (const subcategory of subcategories) {
-                    const subcategoryItems = assets.filter(
-                        (item: any) =>
-                            item.categoryId._id.toString() === subcategory._id.toString()
-                    );
-
-                    const subcategoryTotal = subcategoryItems.reduce(
-                        (sum: number, item: any) => sum + (item.value || 0),
-                        0
-                    );
-                    categoryTotal += subcategoryTotal;
-
-                    if (subcategoryItems.length > 0) {
-                        categoryItems.push({
-                            subcategoryId: subcategory._id,
-                            subcategoryName: subcategory.name,
-                            items: subcategoryItems.map((item: any) => ({
-                                id: item._id,
-                                name: item.name,
-                                value: item.value,
-                                percentage: calculatePercentage(item.value, subcategoryTotal),
-                                lastUpdated: item.lastUpdated,
-                            })),
-                        });
-                    }
-                }
-
-                return {
-                    id: parent._id,
-                    name: parent.name,
-                    total: categoryTotal,
-                    percentage: calculatePercentage(categoryTotal, current.totalAssets),
-                    subcategories: categoryItems,
-                };
-            })
-        );
-
-        // Build liability categories
-        const liabilityParentCategories = await AssetLiabilityCategory.find({
-            type: 'LIABILITY',
-            parentId: null,
-        }).lean();
-
-        const liabilityCategories = await Promise.all(
-            liabilityParentCategories.map(async (parent: any) => {
-                const subcategories = await AssetLiabilityCategory.find({
-                    parentId: parent._id,
-                }).lean();
-
-                const categoryItems = [];
-                let categoryTotal = 0;
-
-                for (const subcategory of subcategories) {
-                    const subcategoryItems = liabilities.filter(
-                        (item: any) =>
-                            item.categoryId._id.toString() === subcategory._id.toString()
-                    );
-
-                    const subcategoryTotal = subcategoryItems.reduce(
-                        (sum: number, item: any) => sum + (item.value || 0),
-                        0
-                    );
-                    categoryTotal += subcategoryTotal;
-
-                    if (subcategoryItems.length > 0) {
-                        categoryItems.push({
-                            subcategoryId: subcategory._id,
-                            subcategoryName: subcategory.name,
-                            items: subcategoryItems.map((item: any) => ({
-                                id: item._id,
-                                name: item.name,
-                                value: item.value,
-                                percentage: calculatePercentage(item.value, subcategoryTotal),
-                                lastUpdated: item.lastUpdated,
-                            })),
-                        });
-                    }
-                }
-
-                return {
-                    id: parent._id,
-                    name: parent.name,
-                    total: categoryTotal,
-                    percentage: calculatePercentage(categoryTotal, current.totalLiabilities),
-                    subcategories: categoryItems,
-                };
-            })
-        );
-
         return sendResponse(res, {
             statusCode: 200,
             success: true,
-            message: 'Financial dashboard fetched successfully',
+            message: 'Net worth overview fetched successfully',
             data: {
-                month: monthString,
-                summary: {
-                    netWorth: current.netWorth,
-                    totalAssets: current.totalAssets,
-                    totalLiabilities: current.totalLiabilities,
-                    changes: {
-                        netWorth: calculateChange(current.netWorth, previous.netWorth),
-                        assets: calculateChange(current.totalAssets, previous.totalAssets),
-                        liabilities: calculateChange(
-                            current.totalLiabilities,
-                            previous.totalLiabilities
-                        ),
-                    },
+                currentMonth: currentMonth.format('YYYY-MM'),
+                current: {
+                    assets: Math.round(current.totalAssets * 100) / 100,
+                    liabilities: Math.round(current.totalLiabilities * 100) / 100,
+                    netWorth: Math.round(current.netWorth * 100) / 100,
                 },
-                assets: {
-                    total: current.totalAssets,
-                    changeFromLastMonth: calculateChange(
-                        current.totalAssets,
-                        previous.totalAssets
-                    ),
-                    categories: assetCategories.filter((cat) => cat.total > 0),
-                },
-                liabilities: {
-                    total: current.totalLiabilities,
-                    changeFromLastMonth: calculateChange(
-                        current.totalLiabilities,
-                        previous.totalLiabilities
-                    ),
-                    categories: liabilityCategories.filter((cat) => cat.total > 0),
+                changeFromLastMonth: {
+                    assets: calculateChange(current.totalAssets, previous.totalAssets),
+                    liabilities: calculateChange(current.totalLiabilities, previous.totalLiabilities),
+                    netWorth: calculateChange(current.netWorth, previous.netWorth),
                 },
             },
         });
