@@ -24,6 +24,10 @@ const monthlyBudgetSchema = new Schema<IMonthlyBudget>(
     { timestamps: true }
 );
 
+// Indexes for optimized queries
+monthlyBudgetSchema.index({ userId: 1, year: -1, month: -1 });
+monthlyBudgetSchema.index({ userId: 1, year: 1, month: 1 }, { unique: true });
+
 const MonthlyBudget = model<IMonthlyBudget>('monthlyBudgets', monthlyBudgetSchema);
 
 export default MonthlyBudget;

@@ -6,6 +6,9 @@ import AssetLiabilityCategory from '../../models/assetLiabilityCategory.js';
 import AssetLiabilityItem from '../../models/assetLiabilityItem.js';
 import AssetLiabilityHistory from '../../models/assetLiabilityHistory.js';
 import NetWorthSnapshot from '../../models/netWorthSnapshot.js';
+import BudgetCategory from '../../models/budgetCategory.js';
+import BudgetLineItem from '../../models/budgetLineItem.js';
+import MonthlyBudget from '../../models/monthlyBudget.js';
 
 import { sendResponse } from '../../util/utilities.js';
 import { saveErrorLog } from '../../middlewares/common/errorLog.middleware.js';
@@ -176,18 +179,18 @@ export const addAssets = async (req: any, res: Response) => {
 export const fetchAssets = async (req: any, res: Response) => {
     try {
         const userId = req.user._id;
-        const { categoryName } = req.params;
+        const { categoryId } = req.params;
         
         // Always use current month
         const currentMonth = dayjs();
         const startOfMonth = currentMonth.startOf('month').toDate();
         const endOfMonth = currentMonth.endOf('month').toDate();
 
-        // Find the parent category by name
+        // Find the parent category by ID
         const parentCategory = await AssetLiabilityCategory.findOne({
+            _id: categoryId,
             type: 'ASSET',
             parentId: null,
-            name: { $regex: new RegExp(`^${categoryName}$`, 'i') },
         }).lean();
 
         if (!parentCategory) {
@@ -252,6 +255,99 @@ export const fetchAssets = async (req: any, res: Response) => {
                 categoryName: parentCategory.name,
                 categoryTotal: Math.round(categoryTotal * 100) / 100,
                 subcategories: subcategoriesData,
+            },
+        });
+    } catch (err: any) {
+        saveErrorLog({
+            endpoint: req.originalUrl,
+            params: Object.assign({
+                urlParams: req.params,
+                queryParams: req.query,
+                bodyParams: req.body,
+            }),
+            errDetails: err,
+            userId: req.user ? req.user._id : null,
+            adminId: null,
+        });
+
+        return sendResponse(res, {
+            statusCode: 500,
+            success: false,
+            message: 'Error occurred. Please try again later.',
+            data: {},
+        });
+    }
+};
+
+export const fetchAssetSubcategoryItems = async (req: any, res: Response) => {
+    try {
+        const userId = req.user._id;
+        const { categoryId, subCategoryId } = req.params;
+        
+        const currentMonth = dayjs();
+        const startOfMonth = currentMonth.startOf('month').toDate();
+        const endOfMonth = currentMonth.endOf('month').toDate();
+
+        // Find the parent category by ID
+        const parentCategory = await AssetLiabilityCategory.findOne({
+            _id: categoryId,
+            type: 'ASSET',
+            parentId: null,
+        }).lean();
+
+        if (!parentCategory) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'Asset category not found',
+                data: {},
+            });
+        }
+
+        // Find the subcategory by ID
+        const subCategory = await AssetLiabilityCategory.findOne({
+            _id: subCategoryId,
+            type: 'ASSET',
+            parentId: parentCategory._id,
+        }).lean();
+
+        if (!subCategory) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'Asset subcategory not found',
+                data: {},
+            });
+        }
+
+        // Get all items for this subcategory in current month
+        const items = await AssetLiabilityItem.find({
+            userId,
+            categoryId: subCategory._id,
+            lastUpdated: { $gte: startOfMonth, $lte: endOfMonth },
+        }).lean();
+
+        // Calculate total
+        const total = items.reduce((sum, item) => sum + (item.value || 0), 0);
+
+        // Format items response
+        const itemsData = items.map((item) => ({
+            itemId: item._id,
+            name: item.name,
+            value: item.value || 0,
+        }));
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Asset subcategory items fetched successfully',
+            data: {
+                categoryId: parentCategory._id,
+                categoryName: parentCategory.name,
+                subCategoryId: subCategory._id,
+                subCategoryName: subCategory.name,
+                items: itemsData,
+                total: Math.round(total * 100) / 100,
             },
         });
     } catch (err: any) {
@@ -508,19 +604,15 @@ export const addLiabilities = async (req: any, res: Response) => {
 export const fetchLiabilities = async (req: any, res: Response) => {
     try {
         const userId = req.user._id;
-        const { categoryName } = req.params;
+        const { categoryId } = req.params;
         
         // Always use current month
         const currentMonth = dayjs();
         const startOfMonth = currentMonth.startOf('month').toDate();
         const endOfMonth = currentMonth.endOf('month').toDate();
 
-        // Find the parent category by name
-        const parentCategory = await AssetLiabilityCategory.findOne({
-            type: 'LIABILITY',
-            parentId: null,
-            name: { $regex: new RegExp(`^${categoryName}$`, 'i') },
-        }).lean();
+        // Find the parent category by ID
+        const parentCategory = await AssetLiabilityCategory.findById(categoryId).lean();
 
         if (!parentCategory) {
             return sendResponse(res, {
@@ -586,6 +678,99 @@ export const fetchLiabilities = async (req: any, res: Response) => {
                 categoryName: parentCategory.name,
                 categoryTotal: Math.round(categoryTotal * 100) / 100,
                 subcategories: subcategoriesData,
+            },
+        });
+    } catch (err: any) {
+        saveErrorLog({
+            endpoint: req.originalUrl,
+            params: Object.assign({
+                urlParams: req.params,
+                queryParams: req.query,
+                bodyParams: req.body,
+            }),
+            errDetails: err,
+            userId: req.user ? req.user._id : null,
+            adminId: null,
+        });
+
+        return sendResponse(res, {
+            statusCode: 500,
+            success: false,
+            message: 'Error occurred. Please try again later.',
+            data: {},
+        });
+    }
+};
+
+export const fetchLiabilitySubcategoryItems = async (req: any, res: Response) => {
+    try {
+        const userId = req.user._id;
+        const { categoryId, subCategoryId } = req.params;
+        
+        const currentMonth = dayjs();
+        const startOfMonth = currentMonth.startOf('month').toDate();
+        const endOfMonth = currentMonth.endOf('month').toDate();
+
+        // Find the parent category by ID
+        const parentCategory = await AssetLiabilityCategory.findOne({
+            _id: categoryId,
+            type: 'LIABILITY',
+            parentId: null,
+        }).lean();
+
+        if (!parentCategory) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'Liability category not found',
+                data: {},
+            });
+        }
+
+        // Find the subcategory by ID
+        const subCategory = await AssetLiabilityCategory.findOne({
+            _id: subCategoryId,
+            type: 'LIABILITY',
+            parentId: parentCategory._id,
+        }).lean();
+
+        if (!subCategory) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'Liability subcategory not found',
+                data: {},
+            });
+        }
+
+        // Get all items for this subcategory in current month
+        const items = await AssetLiabilityItem.find({
+            userId,
+            categoryId: subCategory._id,
+            lastUpdated: { $gte: startOfMonth, $lte: endOfMonth },
+        }).lean();
+
+        // Calculate total
+        const total = items.reduce((sum, item) => sum + (item.value || 0), 0);
+
+        // Format items response
+        const itemsData = items.map((item) => ({
+            itemId: item._id,
+            name: item.name,
+            value: item.value || 0,
+        }));
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Liability subcategory items fetched successfully',
+            data: {
+                categoryId: parentCategory._id,
+                categoryName: parentCategory.name,
+                subCategoryId: subCategory._id,
+                subCategoryName: subCategory.name,
+                items: itemsData,
+                total: Math.round(total * 100) / 100,
             },
         });
     } catch (err: any) {
@@ -916,21 +1101,23 @@ export const fetchNetWorthStatement = async (req: any, res: Response) => {
         const liabilitiesByMonth = [];
 
         for (let i = 11; i >= 0; i--) {
-            const month = currentMonth.subtract(i, 'month').format('YYYY-MM');
-            const snapshot = snapshotMap.get(month);
+            const monthDate = currentMonth.subtract(i, 'month');
+            const monthKey = monthDate.format('YYYY-MM');
+            const monthInitial = monthDate.format('MMM').charAt(0).toUpperCase();
+            const snapshot = snapshotMap.get(monthKey);
 
             netWorthByMonth.push({
-                month,
+                month: monthInitial,
                 amount: snapshot ? Math.round(snapshot.netWorth * 100) / 100 : 0,
             });
 
             assetsByMonth.push({
-                month,
+                month: monthInitial,
                 amount: snapshot ? Math.round(snapshot.totalAssets * 100) / 100 : 0,
             });
 
             liabilitiesByMonth.push({
-                month,
+                month: monthInitial,
                 amount: snapshot ? Math.round(snapshot.totalLiabilities * 100) / 100 : 0,
             });
         }
@@ -1037,6 +1224,514 @@ export const fetchNetWorthOverview = async (req: any, res: Response) => {
                     netWorth: calculateChange(current.netWorth, previous.netWorth),
                 },
             },
+        });
+    } catch (err: any) {
+        saveErrorLog({
+            endpoint: req.originalUrl,
+            params: Object.assign({
+                urlParams: req.params,
+                queryParams: req.query,
+                bodyParams: req.body,
+            }),
+            errDetails: err,
+            userId: req.user ? req.user._id : null,
+            adminId: null,
+        });
+
+        return sendResponse(res, {
+            statusCode: 500,
+            success: false,
+            message: 'Error occurred. Please try again later.',
+            data: {},
+        });
+    }
+};
+
+// ==================== BUDGETING HELPER FUNCTIONS ====================
+
+const getOrCreateMonthlyBudget = async (userId: any, month: number, year: number) => {
+    let budget = await MonthlyBudget.findOne({ userId, month, year }).lean();
+
+    if (!budget) {
+        const newBudget = new MonthlyBudget({
+            userId,
+            month,
+            year,
+            totalIncomeGoal: 0,
+            totalIncomeActual: 0,
+            totalExpenseGoal: 0,
+            totalExpenseActual: 0,
+        });
+        await newBudget.save();
+        budget = newBudget.toObject() as any;
+    }
+
+    return budget;
+};
+
+const recalculateBudgetTotals = async (budgetId: any) => {
+    // Get all line items for this budget
+    const lineItems = await BudgetLineItem.find({ budgetId }).populate('categoryId').lean();
+
+    let totalExpenseGoal = 0;
+    let totalExpenseActual = 0;
+    let totalIncomeGoal = 0;
+    let totalIncomeActual = 0;
+
+    lineItems.forEach((item: any) => {
+        if (item.categoryId?.type === 'EXPENSE') {
+            totalExpenseGoal += item.goalAmount || 0;
+            totalExpenseActual += item.actualAmount || 0;
+        } else if (item.categoryId?.type === 'INCOME') {
+            totalIncomeGoal += item.goalAmount || 0;
+            totalIncomeActual += item.actualAmount || 0;
+        }
+    });
+
+    // Update the budget
+    await MonthlyBudget.findByIdAndUpdate(budgetId, {
+        totalExpenseGoal,
+        totalExpenseActual,
+        totalIncomeGoal,
+        totalIncomeActual,
+    });
+};
+
+// ==================== BUDGETING APIS ====================
+
+export const fetchBudgetingOverview = async (req: any, res: Response) => {
+    try {
+        const userId = req.user._id;
+        const currentMonth = dayjs();
+        const month = currentMonth.month() + 1; // dayjs months are 0-indexed
+        const year = currentMonth.year();
+
+        // Calculate date ranges
+        const previousMonth = currentMonth.subtract(1, 'month');
+        const prevMonth = previousMonth.month() + 1;
+        const prevYear = previousMonth.year();
+
+        const startDate = currentMonth.subtract(11, 'month');
+
+        // Execute queries in parallel
+        const [currentBudget, previousBudget, historicalBudgets, allCategories] = await Promise.all([
+            MonthlyBudget.findOne({ userId, month, year }).lean(),
+            MonthlyBudget.findOne({ userId, month: prevMonth, year: prevYear }).lean(),
+            MonthlyBudget.find({
+                userId,
+                $or: Array.from({ length: 12 }, (_, i) => {
+                    const m = currentMonth.subtract(i, 'month');
+                    return { year: m.year(), month: m.month() + 1 };
+                }),
+            })
+                .sort({ year: 1, month: 1 })
+                .lean(),
+            BudgetCategory.find({ type: 'EXPENSE' }).lean(),
+        ]);
+
+        // Process current and previous budgets
+        const current = currentBudget || {
+            totalExpenseActual: 0,
+            totalExpenseGoal: 0,
+            totalIncomeActual: 0,
+        };
+
+        const previous = previousBudget || {
+            totalExpenseActual: 0,
+            totalIncomeActual: 0,
+        };
+
+        // Get line items for current month to calculate category breakdown
+        let currentBudgetId = currentBudget?._id;
+        if (!currentBudgetId) {
+            const newBudget = await getOrCreateMonthlyBudget(userId, month, year);
+            currentBudgetId = newBudget?._id;
+        }
+
+        const lineItems = await BudgetLineItem.find({ budgetId: currentBudgetId })
+            .populate('categoryId')
+            .lean();
+
+        // Build category breakdown
+        const categoryBreakdown = allCategories.map((category: any) => {
+            const categoryItems = lineItems.filter(
+                (item: any) => item.categoryId?._id.toString() === category._id.toString()
+            );
+
+            const categoryTotal = categoryItems.reduce(
+                (sum: number, item: any) => sum + (item.actualAmount || 0),
+                0
+            );
+
+            return {
+                categoryId: category._id,
+                categoryName: category.name,
+                amount: Math.round(categoryTotal * 100) / 100,
+                percentage: calculatePercentage(categoryTotal, current.totalExpenseActual || 0),
+            };
+        });
+
+        // Create historical budget map
+        const budgetMap = new Map();
+        historicalBudgets.forEach((budget: any) => {
+            const key = `${budget.year}-${String(budget.month).padStart(2, '0')}`;
+            budgetMap.set(key, budget);
+        });
+
+        // Generate all 12 months for budgetByMonth
+        const budgetByMonth = [];
+        for (let i = 11; i >= 0; i--) {
+            const monthDate = currentMonth.subtract(i, 'month');
+            const monthKey = monthDate.format('YYYY-MM');
+            const monthInitial = monthDate.format('MMM').charAt(0).toUpperCase();
+            const budget = budgetMap.get(monthKey);
+
+            budgetByMonth.push({
+                month: monthInitial,
+                amount: budget ? Math.round(budget.totalExpenseActual * 100) / 100 : 0,
+            });
+        }
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Budget overview fetched successfully',
+            data: {
+                currentMonth: currentMonth.format('YYYY-MM'),
+                actual: Math.round((current.totalExpenseActual || 0) * 100) / 100,
+                goal: Math.round((current.totalExpenseGoal || 0) * 100) / 100,
+                income: Math.round((current.totalIncomeActual || 0) * 100) / 100,
+                changeFromLastMonth: {
+                    actual: calculateChange(current.totalExpenseActual || 0, previous.totalExpenseActual || 0),
+                    income: calculateChange(current.totalIncomeActual || 0, previous.totalIncomeActual || 0),
+                },
+                budgetByMonth,
+                categoryBreakdown,
+            },
+        });
+    } catch (err: any) {
+        saveErrorLog({
+            endpoint: req.originalUrl,
+            params: Object.assign({
+                urlParams: req.params,
+                queryParams: req.query,
+                bodyParams: req.body,
+            }),
+            errDetails: err,
+            userId: req.user ? req.user._id : null,
+            adminId: null,
+        });
+
+        return sendResponse(res, {
+            statusCode: 500,
+            success: false,
+            message: 'Error occurred. Please try again later.',
+            data: {},
+        });
+    }
+};
+
+export const fetchBudgetCategoryItems = async (req: any, res: Response) => {
+    try {
+        const userId = req.user._id;
+        const { categoryId } = req.params;
+
+        const currentMonth = dayjs();
+        const month = currentMonth.month() + 1;
+        const year = currentMonth.year();
+
+        // Find the category by ID
+        const category = await BudgetCategory.findById(categoryId).lean();
+
+        if (!category) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'Budget category not found',
+                data: {},
+            });
+        }
+
+        // Get or create current month budget
+        const budget = await getOrCreateMonthlyBudget(userId, month, year);
+
+        // Fetch line items for this category
+        const lineItems = await BudgetLineItem.find({
+            budgetId: budget?._id,
+            categoryId: category._id,
+        }).lean();
+
+        const items = lineItems.map((item) => ({
+            itemId: item._id,
+            name: item.name,
+            actual: item.actualAmount || 0,
+            goal: item.goalAmount || 0,
+        }));
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Budget category items fetched successfully',
+            data: {
+                categoryId: category._id,
+                categoryName: category.name,
+                items,
+            },
+        });
+    } catch (err: any) {
+        saveErrorLog({
+            endpoint: req.originalUrl,
+            params: Object.assign({
+                urlParams: req.params,
+                queryParams: req.query,
+                bodyParams: req.body,
+            }),
+            errDetails: err,
+            userId: req.user ? req.user._id : null,
+            adminId: null,
+        });
+
+        return sendResponse(res, {
+            statusCode: 500,
+            success: false,
+            message: 'Error occurred. Please try again later.',
+            data: {},
+        });
+    }
+};
+
+export const addBudgetItems = async (req: any, res: Response) => {
+    try {
+        const userId = req.user._id;
+        const { categoryId, items } = req.body;
+
+        const currentMonth = dayjs();
+        const month = currentMonth.month() + 1;
+        const year = currentMonth.year();
+
+        // Find the category by ID
+        const category = await BudgetCategory.findById(categoryId).lean();
+
+        if (!category) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'Budget category not found',
+                data: {},
+            });
+        }
+
+        // Get or create current month budget
+        const budget = await getOrCreateMonthlyBudget(userId, month, year);
+
+        const createdItems = [];
+        const now = new Date();
+
+        for (const item of items) {
+            const lineItem = new BudgetLineItem({
+                budgetId: budget?._id,
+                categoryId: category._id,
+                name: item.name,
+                goalAmount: item.goal || 0,
+                actualAmount: item.actual || 0,
+                lastUpdated: now,
+            });
+            await lineItem.save();
+            createdItems.push(lineItem);
+        }
+
+        // Recalculate budget totals
+        await recalculateBudgetTotals(budget?._id);
+
+        // Save action log
+        await saveActionLog({
+            logType: CONSTANTS.LOG_TYPES.user.budgetItemsAdded,
+            details: {
+                itemsCount: items.length,
+                categoryId: category._id,
+                categoryName: category.name,
+                items: createdItems.map((item) => ({
+                    id: item._id,
+                    name: item.name,
+                    goal: item.goalAmount,
+                    actual: item.actualAmount,
+                })),
+            },
+            userId,
+            adminId: null,
+        });
+
+        return sendResponse(res, {
+            statusCode: 201,
+            success: true,
+            message: 'Budget items added successfully',
+            data: {
+                items: createdItems.map((item) => ({
+                    itemId: item._id,
+                    name: item.name,
+                    actual: item.actualAmount,
+                    goal: item.goalAmount,
+                })),
+            },
+        });
+    } catch (err: any) {
+        saveErrorLog({
+            endpoint: req.originalUrl,
+            params: Object.assign({
+                urlParams: req.params,
+                queryParams: req.query,
+                bodyParams: req.body,
+            }),
+            errDetails: err,
+            userId: req.user ? req.user._id : null,
+            adminId: null,
+        });
+
+        return sendResponse(res, {
+            statusCode: 500,
+            success: false,
+            message: 'Error occurred. Please try again later.',
+            data: {},
+        });
+    }
+};
+
+export const updateBudgetItem = async (req: any, res: Response) => {
+    try {
+        const userId = req.user._id;
+        const { itemId } = req.params;
+        const { name, goal, actual } = req.body;
+
+        // Find the budget item
+        const lineItem = await BudgetLineItem.findById(itemId).populate('budgetId');
+
+        if (!lineItem) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'Budget item not found',
+                data: {},
+            });
+        }
+
+        // Verify ownership
+        if ((lineItem.budgetId as any).userId.toString() !== userId.toString()) {
+            return sendResponse(res, {
+                statusCode: 403,
+                success: false,
+                message: 'Unauthorized to update this budget item',
+                data: {},
+            });
+        }
+
+        // Update fields
+        if (name !== undefined) lineItem.name = name;
+        if (goal !== undefined) lineItem.goalAmount = goal;
+        if (actual !== undefined) lineItem.actualAmount = actual;
+        lineItem.lastUpdated = new Date();
+
+        await lineItem.save();
+
+        // Recalculate budget totals
+        await recalculateBudgetTotals(lineItem.budgetId);
+
+        // Save action log
+        await saveActionLog({
+            logType: CONSTANTS.LOG_TYPES.user.budgetItemUpdated,
+            details: {
+                itemId: lineItem._id,
+                name: lineItem.name,
+                goal: lineItem.goalAmount,
+                actual: lineItem.actualAmount,
+            },
+            userId,
+            adminId: null,
+        });
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Budget item updated successfully',
+            data: {
+                itemId: lineItem._id,
+                name: lineItem.name,
+                actual: lineItem.actualAmount,
+                goal: lineItem.goalAmount,
+            },
+        });
+    } catch (err: any) {
+        saveErrorLog({
+            endpoint: req.originalUrl,
+            params: Object.assign({
+                urlParams: req.params,
+                queryParams: req.query,
+                bodyParams: req.body,
+            }),
+            errDetails: err,
+            userId: req.user ? req.user._id : null,
+            adminId: null,
+        });
+
+        return sendResponse(res, {
+            statusCode: 500,
+            success: false,
+            message: 'Error occurred. Please try again later.',
+            data: {},
+        });
+    }
+};
+
+export const deleteBudgetItem = async (req: any, res: Response) => {
+    try {
+        const userId = req.user._id;
+        const { itemId } = req.params;
+
+        // Find and delete the budget item
+        const lineItem = await BudgetLineItem.findById(itemId).populate('budgetId');
+
+        if (!lineItem) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'Budget item not found',
+                data: {},
+            });
+        }
+
+        // Verify ownership
+        if ((lineItem.budgetId as any).userId.toString() !== userId.toString()) {
+            return sendResponse(res, {
+                statusCode: 403,
+                success: false,
+                message: 'Unauthorized to delete this budget item',
+                data: {},
+            });
+        }
+
+        const budgetId = lineItem.budgetId;
+        await BudgetLineItem.findByIdAndDelete(itemId);
+
+        // Recalculate budget totals
+        await recalculateBudgetTotals(budgetId);
+
+        // Save action log
+        await saveActionLog({
+            logType: CONSTANTS.LOG_TYPES.user.budgetItemDeleted,
+            details: {
+                itemId,
+                name: lineItem.name,
+                goal: lineItem.goalAmount,
+                actual: lineItem.actualAmount,
+            },
+            userId,
+            adminId: null,
+        });
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Budget item deleted successfully',
+            data: {},
         });
     } catch (err: any) {
         saveErrorLog({

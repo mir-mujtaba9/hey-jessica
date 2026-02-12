@@ -31,6 +31,9 @@ export const CONSTANTS = {
             notificationSettingsUpdated: 'user-notification-settings-updated',
             feedbackSubmitted: 'user-feedback-submitted',
             accountDeleted: 'user-account-deleted',
+            budgetItemsAdded: 'user-budget-items-added',
+            budgetItemUpdated: 'user-budget-item-updated',
+            budgetItemDeleted: 'user-budget-item-deleted',
         },
         admin: {
             // Minimal admin logs for now

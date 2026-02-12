@@ -22,6 +22,10 @@ const budgetLineItemSchema = new Schema<IBudgetLineItem>(
     { timestamps: true }
 );
 
+// Indexes for optimized queries
+budgetLineItemSchema.index({ budgetId: 1, categoryId: 1 });
+budgetLineItemSchema.index({ budgetId: 1 });
+
 const BudgetLineItem = model<IBudgetLineItem>('budgetLineItems', budgetLineItemSchema);
 
 export default BudgetLineItem;

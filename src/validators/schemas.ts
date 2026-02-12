@@ -65,7 +65,7 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
     '/user/resend-otp': Joi.object().keys({
         email: Joi.string().trim().lowercase().email().required(),
     }),
-    '/financial/assets': Joi.object().keys({
+    '/financial/assets/add-items': Joi.object().keys({
         subCategoryId: JoiObjectId().required(),
         items: Joi.array()
             .min(1)
@@ -84,7 +84,7 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
             value: Joi.number().min(0).optional(),
         })
         .min(1),
-    '/financial/liabilities': Joi.object().keys({
+    '/financial/liabilities/add-items': Joi.object().keys({
         subCategoryId: JoiObjectId().required(),
         items: Joi.array()
             .min(1)
@@ -101,6 +101,28 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
         .keys({
             name: Joi.string().trim().optional(),
             value: Joi.number().min(0).optional(),
+        })
+        .min(1),
+    
+    // ==================== BUDGETING APIS ====================
+    '/financial/budgeting/add-items': Joi.object().keys({
+        categoryId: JoiObjectId().required(),
+        items: Joi.array()
+            .items(
+                Joi.object().keys({
+                    name: Joi.string().trim().required(),
+                    goal: Joi.number().min(0).default(0),
+                    actual: Joi.number().min(0).default(0),
+                })
+            )
+            .min(1)
+            .required(),
+    }),
+    '/financial/budgeting/:itemId': Joi.object()
+        .keys({
+            name: Joi.string().trim().optional(),
+            goal: Joi.number().min(0).optional(),
+            actual: Joi.number().min(0).optional(),
         })
         .min(1),
     

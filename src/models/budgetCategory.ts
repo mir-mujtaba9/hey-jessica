@@ -16,6 +16,10 @@ const budgetCategorySchema = new Schema<IBudgetCategory>(
     { timestamps: true }
 );
 
+// Index for optimized category queries
+budgetCategorySchema.index({ type: 1 });
+budgetCategorySchema.index({ name: 1 });
+
 const BudgetCategory = model<IBudgetCategory>('budgetCategories', budgetCategorySchema);
 
 export default BudgetCategory;
