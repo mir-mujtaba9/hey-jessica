@@ -567,7 +567,10 @@ export const userLogin = async (
     try {
         const { email, password } = req.body;
 
-        const user = await User.findOne({ email }); // kept as Mongoose document to check password
+        // const user = await User.findOne({ email, isDeleted: false }); // kept as Mongoose document to check password
+        const user = await User.findOne({ email, isDeleted: false }); // kept as Mongoose document to check password
+
+        console.log(await User.findOne({ email, isDeleted: false }));
 
         if (!user) {
             return sendResponse(res, {

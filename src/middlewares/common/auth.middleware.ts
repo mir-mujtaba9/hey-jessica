@@ -28,6 +28,7 @@ export const auth = async (req: any, res: Response, next: NextFunction) => {
             {
                 _id: jwtDecoded._id,
                 email: jwtDecoded.email,
+                isDeleted: false,
             }
         ).lean();
 

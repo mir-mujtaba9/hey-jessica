@@ -28,6 +28,9 @@ export const CONSTANTS = {
             liabilitiesAdded: 'user-liabilities-added',
             liabilityUpdated: 'user-liability-updated',
             liabilityDeleted: 'user-liability-deleted',
+            notificationSettingsUpdated: 'user-notification-settings-updated',
+            feedbackSubmitted: 'user-feedback-submitted',
+            accountDeleted: 'user-account-deleted',
         },
         admin: {
             // Minimal admin logs for now

@@ -103,6 +103,24 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
             value: Joi.number().min(0).optional(),
         })
         .min(1),
+    
+    // ==================== USER PROFILE APIS ====================
+    '/user/profile': Joi.object().keys({
+        name: Joi.string().trim().min(1).max(100).required(),
+    }),
+    '/user/notification-settings': Joi.object()
+        .keys({
+            emailNotifications: Joi.boolean().optional(),
+            pushNotifications: Joi.boolean().optional(),
+            smsNotifications: Joi.boolean().optional(),
+        })
+        .min(1),
+    '/user/feedback': Joi.object().keys({
+        feedback: Joi.string().trim().min(10).max(2000).required(),
+    }),
+    '/user/account': Joi.object().keys({
+        password: Joi.string().required(),
+    }),
 };
 
 export default schemas;

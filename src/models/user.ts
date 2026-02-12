@@ -22,13 +22,15 @@ export interface IUser {
 
     // Auth
     lastLoginTime?: Date;
-    refreshToken?: string; // If storing refresh token in DB, although reference seemed to issue it without storing unless revoked? 
-    // Reference user.ts didn't have refreshToken field. It had pixelAccessToken etc.
-    // I'll stick to reference: it didn't seem to store refresh token in user model, but signed it.
-    // Wait, reference user.ts had:
-    // emailVerificationToken
-    // recentEmailVerificationRequestedTime
-    // recentEmailVerificationExpiryTime
+
+    // Notification Settings
+    emailNotifications: boolean;
+    pushNotifications: boolean;
+    smsNotifications: boolean;
+
+    // Account Status
+    isDeleted: boolean;
+    deletedAt?: Date | null;
 }
 
 const userSchema = new Schema<IUser>(
@@ -51,7 +53,16 @@ const userSchema = new Schema<IUser>(
         passwordResetExpiry: { type: Date, default: null },
 
         lastLoginTime: { type: Date, default: null },
-        socialId: { type: String, default: null }
+        socialId: { type: String, default: null },
+
+        // Notification Settings
+        emailNotifications: { type: Boolean, default: true },
+        pushNotifications: { type: Boolean, default: true },
+        smsNotifications: { type: Boolean, default: false },
+
+        // Account Status
+        isDeleted: { type: Boolean, default: false },
+        deletedAt: { type: Date, default: null },
     },
     { timestamps: true }
 );
