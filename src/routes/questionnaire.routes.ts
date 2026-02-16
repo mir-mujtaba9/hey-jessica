@@ -5,6 +5,7 @@ import {
     submitQuestionnaire
 } from '../controllers/questionnaire.controller.js';
 import { auth } from '../middlewares/common/auth.middleware.js';
+import { validateOnboardingQuestionnaire } from '../middlewares/user/questionnaire.middleware.js';
 import schemaValidator from '../validators/schemaValidator.js';
 
 const router = express.Router();
@@ -28,6 +29,7 @@ router.post(
     '/submit',
     auth,
     schemaValidator('/questionnaire/submit'),
+    validateOnboardingQuestionnaire,
     submitQuestionnaire
 );
 

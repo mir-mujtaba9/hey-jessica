@@ -31,6 +31,9 @@ export interface IUser {
     // Account Status
     isDeleted: boolean;
     deletedAt?: Date | null;
+
+    // Onboarding Status
+    hasOnboarded: boolean;
 }
 
 const userSchema = new Schema<IUser>(
@@ -63,6 +66,9 @@ const userSchema = new Schema<IUser>(
         // Account Status
         isDeleted: { type: Boolean, default: false },
         deletedAt: { type: Date, default: null },
+
+        // Onboarding Status
+        hasOnboarded: { type: Boolean, default: false },
     },
     { timestamps: true }
 );

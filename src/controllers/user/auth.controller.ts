@@ -688,6 +688,7 @@ export const getProfile = async (
                 signupMethod: 1,
                 isEmailVerified: 1,
                 lastLoginTime: 1,
+                hasOnboarded: 1,
                 createdAt: 1,
             }
         ).lean();

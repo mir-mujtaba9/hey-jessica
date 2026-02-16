@@ -54,7 +54,8 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
                 textValue: Joi.string().allow(null, ''),
                 numericValue: Joi.number().allow(null)
             })
-        ).required().min(1)
+        ).required().min(1),
+        isOnboarding: Joi.boolean().optional()
     }),
     '/user/register-user': Joi.object().keys({
         email: Joi.string().trim().lowercase().email().required(),
