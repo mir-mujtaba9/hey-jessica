@@ -1464,6 +1464,11 @@ export const fetchBudgetCategoryItems = async (req: any, res: Response) => {
         const month = currentMonth.month() + 1;
         const year = currentMonth.year();
 
+        // Calculate date ranges
+        const previousMonth = currentMonth.subtract(1, 'month');
+        const prevMonth = previousMonth.month() + 1;
+        const prevYear = previousMonth.year();
+
         // Find the category by ID
         const category = await BudgetCategory.findById(categoryId).lean();
 
@@ -1476,21 +1481,117 @@ export const fetchBudgetCategoryItems = async (req: any, res: Response) => {
             });
         }
 
-        // Get or create current month budget
-        const budget = await getOrCreateMonthlyBudget(userId, month, year);
+        // Execute queries in parallel
+        const [currentBudget, previousBudget, historicalBudgets] = await Promise.all([
+            getOrCreateMonthlyBudget(userId, month, year),
+            MonthlyBudget.findOne({ userId, month: prevMonth, year: prevYear }).lean(),
+            MonthlyBudget.find({
+                userId,
+                $or: Array.from({ length: 12 }, (_, i) => {
+                    const m = currentMonth.subtract(i, 'month');
+                    return { year: m.year(), month: m.month() + 1 };
+                }),
+            }).lean(),
+        ]);
 
-        // Fetch line items for this category
-        const lineItems = await BudgetLineItem.find({
-            budgetId: budget?._id,
+        // Get budgetIds for historical line items query
+        const budgetIds = historicalBudgets.map((b: any) => b._id);
+        if (currentBudget?._id && !budgetIds.includes(currentBudget._id)) {
+            budgetIds.push(currentBudget._id);
+        }
+        if (previousBudget?._id && !budgetIds.includes(previousBudget._id)) {
+            budgetIds.push(previousBudget._id);
+        }
+
+        // Fetch all line items for this category across all relevant budgets in parallel
+        const allLineItems = await BudgetLineItem.find({
+            budgetId: { $in: budgetIds },
             categoryId: category._id,
         }).lean();
 
-        const items = lineItems.map((item) => ({
+        // Current month line items
+        const currentLineItems = allLineItems.filter(
+            (item: any) => item.budgetId.toString() === currentBudget?._id.toString()
+        );
+
+        // Previous month line items
+        const previousLineItems = previousBudget
+            ? allLineItems.filter(
+                  (item: any) => item.budgetId.toString() === previousBudget._id.toString()
+              )
+            : [];
+
+        // Calculate current month totals
+        const currentAmount = currentLineItems.reduce(
+            (sum: number, item: any) => sum + (item.actualAmount || 0),
+            0
+        );
+        const currentGoal = currentLineItems.reduce(
+            (sum: number, item: any) => sum + (item.goalAmount || 0),
+            0
+        );
+
+        // Calculate previous month total
+        const previousAmount = previousLineItems.reduce(
+            (sum: number, item: any) => sum + (item.actualAmount || 0),
+            0
+        );
+
+        // Calculate change from last month
+        const changeFromLastMonth = calculateChange(currentAmount, previousAmount);
+
+        // Build items response
+        const items = currentLineItems.map((item: any) => ({
             itemId: item._id,
             name: item.name,
             actual: item.actualAmount || 0,
             goal: item.goalAmount || 0,
         }));
+
+        // Create budget map for historical data
+        const budgetMap = new Map();
+        historicalBudgets.forEach((budget: any) => {
+            const key = `${budget.year}-${String(budget.month).padStart(2, '0')}`;
+            budgetMap.set(key, budget._id);
+        });
+
+        // Generate 12-month historical data
+        const actualByMonth = [];
+        const goalByMonth = [];
+
+        for (let i = 11; i >= 0; i--) {
+            const monthDate = currentMonth.subtract(i, 'month');
+            const monthKey = monthDate.format('YYYY-MM');
+            const monthInitial = monthDate.format('MMM').charAt(0).toUpperCase();
+            const budgetId = budgetMap.get(monthKey);
+
+            let monthActual = 0;
+            let monthGoal = 0;
+
+            if (budgetId) {
+                const monthLineItems = allLineItems.filter(
+                    (item: any) => item.budgetId.toString() === budgetId.toString()
+                );
+                monthActual = monthLineItems.reduce(
+                    (sum: number, item: any) => sum + (item.actualAmount || 0),
+                    0
+                );
+                monthGoal = monthLineItems.reduce(
+                    (sum: number, item: any) => sum + (item.goalAmount || 0),
+                    0
+                );
+            }
+
+            actualByMonth.push({
+                month: monthInitial,
+                amount: Math.round(monthActual * 100) / 100,
+            });
+
+            goalByMonth.push({
+                month: monthInitial,
+                amount: Math.round(monthGoal * 100) / 100,
+            });
+        }
 
         return sendResponse(res, {
             statusCode: 200,
@@ -1499,7 +1600,13 @@ export const fetchBudgetCategoryItems = async (req: any, res: Response) => {
             data: {
                 categoryId: category._id,
                 categoryName: category.name,
+                amount: Math.round(currentAmount * 100) / 100,
+                changeFromLastMonth: {
+                    percentage: changeFromLastMonth.percentage,
+                },
                 items,
+                actualByMonth,
+                goalByMonth,
             },
         });
     } catch (err: any) {
