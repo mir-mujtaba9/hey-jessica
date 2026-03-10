@@ -58,7 +58,7 @@ export const getQuestionnaire = async (
     } catch (err) {
         next(err);
     }
-};
+}; 
 
 export const getOnboardingQuestionnaire = async (
     req: any,

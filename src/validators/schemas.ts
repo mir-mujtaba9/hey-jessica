@@ -144,6 +144,12 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
     '/user/account': Joi.object().keys({
         password: Joi.string().required(),
     }),
+
+    // ==================== SUBSCRIPTION APIS ====================
+    '/subscriptions/webhook': Joi.object().keys({
+        api_version: Joi.string().required(),
+        event: Joi.object().required()
+    }),
 };
 
 export default schemas;

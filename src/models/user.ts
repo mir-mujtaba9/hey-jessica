@@ -34,6 +34,11 @@ export interface IUser {
 
     // Onboarding Status
     hasOnboarded: boolean;
+
+    // Subscription (Denormalized for quick access)
+    subscriptionStatus: 'free' | 'active' | 'cancelled' | 'expired' | 'grace_period';
+    subscriptionTier: 'free' | 'premium';
+    revenueCatCustomerId?: string;
 }
 
 const userSchema = new Schema<IUser>(
@@ -69,6 +74,19 @@ const userSchema = new Schema<IUser>(
 
         // Onboarding Status
         hasOnboarded: { type: Boolean, default: false },
+
+        // Subscription 
+        subscriptionStatus: {
+            type: String,
+            enum: ['free', 'active', 'cancelled', 'expired', 'grace_period'],
+            default: 'free'
+        },
+        subscriptionTier: {
+            type: String,
+            enum: ['free', 'premium'],
+            default: 'free'
+        },
+        revenueCatCustomerId: { type: String, default: null },
     },
     { timestamps: true }
 );
