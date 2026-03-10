@@ -12,7 +12,8 @@ import {
     forgotPassword,
     resetPassword,
     verifyPasswordResetToken,
-    getProfile
+    getProfile,
+    googleTokenLogin
 } from '../../controllers/user/auth.controller.js';
 import schemaValidator from '../../validators/schemaValidator.js';
 import { isEmailAlreadyUsed, isValidEmailAddress } from '../../middlewares/user/user.middleware.js';
@@ -113,6 +114,13 @@ router.post(
     '/confirm-profile-picture',
     auth,
     confirmProfilePictureUpload
+);
+
+// Google Token Login - Verify ID token from frontend
+router.post(
+    '/google/token',
+    schemaValidator('/user/google-token-login'),
+    googleTokenLogin
 );
 
 export default router;

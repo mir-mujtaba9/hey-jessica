@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Get Google ID Token for Testing</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .instructions {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+        .instructions ol {
+            margin: 10px 0;
+            padding-left: 20px;
+        }
+        #token-output {
+            margin-top: 20px;
+        }
+        textarea {
+            width: 100%;
+            height: 200px;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 12px;
+            resize: vertical;
+        }
+        .copy-btn {
+            margin-top: 10px;
+            padding: 10px 20px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .copy-btn:hover {
+            background: #45a049;
+        }
+        .note {
+            background: #fff3cd;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 20px;
+            border-left: 4px solid #ffc107;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 10px;
+            display: none;
+        }
+        #g_id_signin {
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 Get Google ID Token for Testing</h1>
+        <p style="color: #666;">Use this page to get a valid Google ID token for testing your backend API in Postman.</p>
+        
+        <div class="instructions">
+            <strong>⚠️ IMPORTANT - You must serve this file via HTTP (not file://):</strong>
+            <ol>
+                <li>Replace <code>YOUR_CLIENT_ID</code> in this HTML file with your actual Google Client ID</li>
+                <li>In Google Cloud Console → Credentials → Edit your OAuth Client ID → Add to "Authorized JavaScript origins": <code>http://localhost:8000</code></li>
+                <li>In terminal, run: <code>python -m http.server 8000</code> (or <code>npx http-server -p 8000</code>)</li>
+                <li>Open browser to: <code>http://localhost:8000/test-google-login.html</code></li>
+                <li>Click "Sign in with Google"</li>
+                <li>Copy the token and paste it into Postman</li>
+            </ol>
+            <p style="color: #d32f2f; margin-top: 10px;"><strong>Note:</strong> Opening this file directly (file://) won't work due to Google's OAuth security policy.</p>
+        </div>
+
+        <div id="g_id_onload"
+             data-client_id="YOUR_GOOGLE_CLIENT_ID_HERE"
+             data-context="signin"
+             data-ux_mode="popup"
+             data-callback="handleCredentialResponse"
+             data-auto_prompt="false">
+        </div>
+
+        <div id="g_id_signin">
+            <div class="g_id_signin"
+                 data-type="standard"
+                 data-shape="rectangular"
+                 data-theme="outline"
+                 data-text="signin_with"
+                 data-size="large"
+                 data-logo_alignment="left">
+            </div>
+        </div>
+
+        <div id="token-output">
+            <h3>📋 ID Token (Copy this to Postman):</h3>
+            <textarea id="token" readonly placeholder="Click 'Sign in with Google' above to get your token..."></textarea>
+            <button class="copy-btn" onclick="copyToken()">📄 Copy Token to Clipboard</button>
+            <div class="success" id="copy-success">✅ Token copied to clipboard!</div>
+        </div>
+
+        <div class="note">
+            <strong>⚠️ Note:</strong> Google ID tokens expire after about 1 hour. If you get an "Invalid token" error in Postman, come back to this page and generate a new token.
+        </div>
+
+        <div class="note" style="background: #d1ecf1; border-left-color: #17a2b8; margin-top: 20px;">
+            <strong>💡 Postman Request Example:</strong>
+            <pre style="margin: 10px 0; background: white; padding: 10px; border-radius: 4px; overflow-x: auto;">
+POST http://localhost:5000/api/auth/google/token
+Content-Type: application/json
+
+{
+  "idToken": "paste_your_token_here"
+}</pre>
+        </div>
+    </div>
+
+    <script>
+        function handleCredentialResponse(response) {
+            const token = response.credential;
+            document.getElementById('token').value = token;
+            
+            // Decode token to show info (just for debugging, not for production)
+            try {
+                const payload = JSON.parse(atob(token.split('.')[1]));
+                console.log('Token Payload:', payload);
+                console.log('Email:', payload.email);
+                console.log('Name:', payload.name);
+                console.log('Expires at:', new Date(payload.exp * 1000).toLocaleString());
+            } catch (e) {
+                console.error('Error decoding token:', e);
+            }
+
+            // Auto-scroll to token
+            document.getElementById('token-output').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function copyToken() {
+            const tokenTextarea = document.getElementById('token');
+            
+            if (!tokenTextarea.value) {
+                alert('Please sign in with Google first to get a token!');
+                return;
+            }
+
+            tokenTextarea.select();
+            tokenTextarea.setSelectionRange(0, 99999); // For mobile devices
+
+            try {
+                document.execCommand('copy');
+                
+                // Show success message
+                const successMsg = document.getElementById('copy-success');
+                successMsg.style.display = 'block';
+                setTimeout(() => {
+                    successMsg.style.display = 'none';
+                }, 3000);
+            } catch (err) {
+                // Fallback for modern browsers
+                navigator.clipboard.writeText(tokenTextarea.value)
+                    .then(() => {
+                        const successMsg = document.getElementById('copy-success');
+                        successMsg.style.display = 'block';
+                        setTimeout(() => {
+                            successMsg.style.display = 'none';
+                        }, 3000);
+                    })
+                    .catch(() => {
+                        alert('Failed to copy. Please select and copy manually.');
+                    });
+            }
+        }
+
+        // Check if CLIENT_ID is still placeholder
+        window.addEventListener('load', function() {
+            const clientIdElement = document.querySelector('[data-client_id]');
+            const clientId = clientIdElement.getAttribute('data-client_id');
+            
+            if (clientId === 'YOUR_GOOGLE_CLIENT_ID_HERE') {
+                alert('⚠️ Please replace YOUR_GOOGLE_CLIENT_ID_HERE with your actual Google Client ID in this HTML file!');
+            }
+        });
+    </script>
+</body>
+</html>

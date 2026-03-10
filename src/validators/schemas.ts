@@ -66,6 +66,9 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
     '/user/resend-otp': Joi.object().keys({
         email: Joi.string().trim().lowercase().email().required(),
     }),
+    '/user/google-token-login': Joi.object().keys({
+        idToken: Joi.string().required(),
+    }),
     '/financial/assets/add-items': Joi.object().keys({
         subCategoryId: JoiObjectId().required(),
         items: Joi.array()

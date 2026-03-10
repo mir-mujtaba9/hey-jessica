@@ -70,7 +70,7 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
                 bodyParams: req.body,
             }),
             errDetails: err,
-            userId: req.user ? req.user._id : null,
+            userId: (req as any).user ? (req as any).user._id : null,
             adminId: null,
             ipAddress: req.ip
         });

@@ -15,6 +15,7 @@ import { CONSTANTS } from '../../util/constants.js';
 import { saveActionLog } from '../../middlewares/common/actionLog.middleware.js';
 import { fetchS3SignedUrl } from '../../services/s3/s3.js';
 import { verifyJWTRefreshToken } from '../../util/utilities.js';
+import { verifyGoogleToken } from '../../util/googleAuth.js';
 
 export const resendOtp = async (
     req: any,
@@ -775,6 +776,127 @@ export const confirmProfilePictureUpload = async (
             success: true,
             message: 'Profile picture updated',
             data: { profileImage: fileUrl },
+        });
+
+    } catch (err) {
+        next(err);
+    }
+};
+
+// Google Token Login - Verify Google ID token from frontend
+export const googleTokenLogin = async (
+    req: any,
+    res: Response,
+    next: NextFunction
+) => {
+    try {
+        const { idToken } = req.body;
+
+        if (!idToken) {
+            return sendResponse(res, {
+                statusCode: 400,
+                success: false,
+                message: 'Google ID token is required',
+                data: {},
+            });
+        }
+
+        // Verify the Google ID token
+        const googleUser = await verifyGoogleToken(idToken);
+
+        if (!googleUser || !googleUser.email) {
+            return sendResponse(res, {
+                statusCode: 401,
+                success: false,
+                message: 'Invalid Google token',
+                data: {},
+            });
+        }
+
+        // Check if Google email is verified
+        if (!googleUser.email_verified) {
+            return sendResponse(res, {
+                statusCode: 400,
+                success: false,
+                message: 'Google email not verified',
+                data: {},
+            });
+        }
+
+        // Check if user already exists with this Google ID
+        let user = await User.findOne({ 
+            socialId: googleUser.sub, 
+            signupMethod: 'google' 
+        });
+
+        let isNewUser = false;
+
+        if (!user) {
+            // Check if user exists with this email (from different signup method)
+            const existingUser = await User.findOne({ email: googleUser.email });
+
+            if (existingUser) {
+                // User exists with different signup method
+                return sendResponse(res, {
+                    statusCode: 400,
+                    success: false,
+                    message: 'An account with this email already exists. Please login using your email and password.',
+                    data: {},
+                });
+            }
+
+            // Create new user
+            user = await User.create({
+                name: googleUser.name || '',
+                email: googleUser.email,
+                signupMethod: 'google',
+                socialId: googleUser.sub,
+                profileImage: googleUser.picture || '',
+                isEmailVerified: true, // Google emails are verified
+                hasOnboarded: false,
+            });
+
+            isNewUser = true;
+
+            // Log signup action
+            await saveActionLog({
+                logType: CONSTANTS.LOG_TYPES.user.socialSignup,
+                userId: user._id,
+            });
+        } else {
+            // Existing user, log signin action
+            await saveActionLog({
+                logType: CONSTANTS.LOG_TYPES.user.socialSignin,
+                userId: user._id,
+            });
+        }
+
+        // Generate JWT tokens
+        const tokens = fetchAccessAndRefreshToken({ 
+            _id: user._id, 
+            email: user.email 
+        });
+
+        // Update last login time
+        user.lastLoginTime = new Date();
+        await user.save();
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: isNewUser ? 'Account created successfully' : 'Login successful',
+            data: {
+                user: {
+                    _id: user._id,
+                    name: user.name,
+                    email: user.email,
+                    profileImage: user.profileImage,
+                    hasOnboarded: user.hasOnboarded,
+                    isEmailVerified: user.isEmailVerified,
+                },
+                isNewUser,
+                ...tokens,
+            },
         });
 
     } catch (err) {
