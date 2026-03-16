@@ -6,7 +6,6 @@ import {
 import dayjs from 'dayjs';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { readFileSync } from 'fs';
-import { CONSTANTS } from '../../util/constants.js';
 // @ts-ignore
 import mime from 'mime-types';
 import { extname } from 'path';
@@ -20,17 +19,25 @@ const client = new S3Client({
 });
 
 export const fetchS3SignedUrl = async (
-    fileKey: string,
+    folder: string,
     randomKey: string,
     mimeType: string
 ) => {
+    const extension = mime.extension(mimeType) || 'bin';
+    const key = `${folder}/${randomKey}-${dayjs().unix().toString()}.${extension}`;
+
     const command = new PutObjectCommand({
         Bucket: process.env.S3_BUCKET_NAME,
-        Key: `${fileKey}/${randomKey}-${dayjs().unix().toString()}.${mimeType}`,
+        Key: key,
         ContentType: mimeType,
     });
 
-    return await getSignedUrl(client, command, { expiresIn: 120 });
+    const signedUrl = await getSignedUrl(client, command, { expiresIn: 120 });
+
+    return {
+        signedUrl,
+        fileKey: key,
+    };
 };
 
 export const deleteFile = async (fileUrls: string[]) => {

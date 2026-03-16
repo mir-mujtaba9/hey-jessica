@@ -730,14 +730,14 @@ export const getProfileUploadUrl = async (
         const randomKey = generateRandomToken('a0', 8);
         const folder = 'profile-images/' + userId;
 
-        const signedUrl = await fetchS3SignedUrl(folder, randomKey, mimeType);
+        const { signedUrl, fileKey } = await fetchS3SignedUrl(folder, randomKey, mimeType);
 
         // Return signed URL for frontend to upload
         return sendResponse(res, {
             statusCode: 200,
             success: true,
             message: 'Presigned URL generated',
-            data: { signedUrl },
+            data: { signedUrl, fileKey },
         });
     } catch (err) {
         next(err);

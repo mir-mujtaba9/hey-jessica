@@ -107,12 +107,14 @@ router.get(
 router.post(
     '/upload-profile-picture',
     auth,
+    schemaValidator('/user/upload-profile-picture'),
     getProfileUploadUrl
 );
 
 router.post(
     '/confirm-profile-picture',
     auth,
+    schemaValidator('/user/confirm-profile-picture'),
     confirmProfilePictureUpload
 );
 

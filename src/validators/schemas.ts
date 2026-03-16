@@ -71,6 +71,16 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
     '/user/google-token-login': Joi.object().keys({
         idToken: Joi.string().required(),
     }),
+    '/user/upload-profile-picture': Joi.object().keys({
+        mimeType: Joi.string()
+            .valid('image/jpeg', 'image/png', 'image/webp')
+            .required(),
+    }),
+    '/user/confirm-profile-picture': Joi.object().keys({
+        fileKey: Joi.string()
+            .pattern(/^profile-images\/[A-Za-z0-9]+\/.+/)
+            .required(),
+    }),
     '/financial/assets/add-items': Joi.object().keys({
         subCategoryId: JoiObjectId().required(),
         items: Joi.array()
