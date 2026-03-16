@@ -8,6 +8,7 @@ const PASSWORD_REGEX = new RegExp(
 
 const schemas: { [key: string]: Joi.ObjectSchema } = {
     '/user/signup': Joi.object().keys({
+        name: Joi.string().trim().min(1).max(100).required(),
         email: Joi.string().trim().lowercase().email().required(),
         password: Joi.string().min(12).pattern(PASSWORD_REGEX).required(),
         confirmPassword: Joi.string().valid(Joi.ref('password')).required().messages({
@@ -58,6 +59,7 @@ const schemas: { [key: string]: Joi.ObjectSchema } = {
         isOnboarding: Joi.boolean().optional()
     }),
     '/user/register-user': Joi.object().keys({
+        name: Joi.string().trim().min(1).max(100).required(),
         email: Joi.string().trim().lowercase().email().required(),
     }),
     '/user/refresh-token': Joi.object().keys({

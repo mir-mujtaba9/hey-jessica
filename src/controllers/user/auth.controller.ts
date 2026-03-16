@@ -49,7 +49,7 @@ export const resendOtp = async (
 
         // Generate new OTP
         const skipEmail = process.env.SKIP_EMAIL_SENDING === 'true';
-        // Logic: specific hardcoded pin for resend in dev mode
+        // Use numeric 6-digit OTP for user-facing verification codes
         const randomToken = skipEmail
             ? (process.env.DEV_MODE_RESEND_OTP || '654321')
             : generateRandomToken('a0', 32);
@@ -147,7 +147,7 @@ export const registerUser = async (
     next: NextFunction
 ) => {
     try {
-        const { email } = req.body;
+        const { email, name } = req.body;
 
         const existingUser = await User.findOne({ email }).lean();
 
@@ -172,6 +172,7 @@ export const registerUser = async (
 
         const user = await new User({
             email,
+            name,
             // No password yet
             signupMethod: 'email',
             isEmailVerified: false,
@@ -184,7 +185,7 @@ export const registerUser = async (
         // Send Verification Email (skip in dev mode)
         if (!skipEmail) {
             const emailTemplate = CONSTANTS.EMAIL_TEMPLATES.signup
-                .replace('@USER_NAME', 'User')
+                .replace('@USER_NAME', name || 'User')
                 .replace('@RANDOM_TOKEN', randomToken);
 
             await sendEmail({
@@ -209,7 +210,7 @@ export const registerUser = async (
             statusCode: 200,
             success: true,
             message: 'Registration successful. Please verify your email.',
-            data: { _id: user._id, email: user.email },
+            data: { _id: user._id, email: user.email, name: user.name },
         });
 
     } catch (err) {
