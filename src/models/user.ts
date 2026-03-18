@@ -7,6 +7,7 @@ export interface IUser {
     email: string;
     password?: string;
     profileImage?: string;
+    profileImageKey?: string;
     signupMethod: string; // 'email', 'google', 'apple'
     socialId?: string;
 
@@ -47,6 +48,7 @@ const userSchema = new Schema<IUser>(
         email: { type: String, required: true, unique: true }, // Added unique
         password: { type: String },
         profileImage: { type: String },
+        profileImageKey: { type: String, default: null },
         signupMethod: {
             type: String,
             enum: ['email', 'google', 'facebook', 'apple'],

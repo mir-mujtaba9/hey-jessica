@@ -18,6 +18,8 @@ import {
 import schemaValidator from '../../validators/schemaValidator.js';
 import { isEmailAlreadyUsed, isValidEmailAddress } from '../../middlewares/user/user.middleware.js';
 import { auth } from '../../middlewares/common/auth.middleware.js';
+import multer from 'multer';
+import { uploadProfilePicture } from '../../controllers/user/auth.controller.js';
 
 const router = express.Router();
 
@@ -88,12 +90,12 @@ router.post(
 );
 
 // Create Profile (Update Name)
-router.post(
-    '/create-profile',
-    auth,
-    schemaValidator('/user/create-profile'),
-    createProfile
-);
+// router.post(
+//     '/create-profile',
+//     auth,
+//     schemaValidator('/user/create-profile'),
+//     createProfile
+// );
 
 // Get Profile
 router.get(
@@ -102,13 +104,21 @@ router.get(
     getProfile
 );
 
-// Upload Profile Picture (Presigned URL flow mainly, or handled here if sticking to reference pattern? Reference uses S3 directly in controller? Yes, fetchS3SignedUrl imported in controller)
-// I added getProfileUploadUrl in controller based on plan (S3 logic).
+// Generate presigned URL for direct S3 profile picture upload
+router.post(
+    '/profile-upload-url',
+    auth,
+    schemaValidator('/user/profile-upload-url'),
+    getProfileUploadUrl
+);
+
+// Upload Profile Picture (server-side upload via multipart/form-data)
+const upload = multer({ storage: multer.memoryStorage() });
 router.post(
     '/upload-profile-picture',
     auth,
-    schemaValidator('/user/upload-profile-picture'),
-    getProfileUploadUrl
+    upload.single('file'),
+    uploadProfilePicture
 );
 
 router.post(

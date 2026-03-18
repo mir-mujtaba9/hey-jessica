@@ -13,7 +13,8 @@ import {
 import { sendEmail } from '../../services/email/sendgrid.js';
 import { CONSTANTS } from '../../util/constants.js';
 import { saveActionLog } from '../../middlewares/common/actionLog.middleware.js';
-import { fetchS3SignedUrl } from '../../services/s3/s3.js';
+import { getPresignedUploadUrl, uploadFileToS3, S3_FOLDERS, resolveFileUrl } from '../../services/s3/s3.js';
+import { unlinkSync, writeFileSync, mkdirSync } from 'fs';
 import { verifyJWTRefreshToken } from '../../util/utilities.js';
 import { verifyGoogleToken } from '../../util/googleAuth.js';
 
@@ -614,6 +615,8 @@ export const userLogin = async (
             userId: user._id,
         });
 
+        const profileImageDetails = await resolveFileUrl(user.profileImageKey, user.profileImage);
+
         return sendResponse(res, {
             statusCode: 200,
             success: true,
@@ -622,7 +625,8 @@ export const userLogin = async (
                 user: {
                     name: user.name,
                     email: user.email,
-                    profileImage: user.profileImage
+                    profileImage: profileImageDetails.url,
+                    profileImageKey: profileImageDetails.fileKey,
                 },
                 ...tokens
             },
@@ -687,6 +691,7 @@ export const getProfile = async (
                 name: 1,
                 email: 1,
                 profileImage: 1,
+                profileImageKey: 1,
                 signupMethod: 1,
                 isEmailVerified: 1,
                 lastLoginTime: 1,
@@ -704,11 +709,18 @@ export const getProfile = async (
             });
         }
 
+        const profileImageDetails = await resolveFileUrl(user.profileImageKey, user.profileImage);
+        const enrichedUser = {
+            ...user,
+            profileImage: profileImageDetails.url,
+            profileImageKey: profileImageDetails.fileKey,
+        };
+
         return sendResponse(res, {
             statusCode: 200,
             success: true,
             message: 'Profile fetched successfully',
-            data: { user },
+            data: { user: enrichedUser },
         });
 
     } catch (err) {
@@ -725,12 +737,9 @@ export const getProfileUploadUrl = async (
         const userId = req.user._id;
         const { mimeType } = req.body; // e.g., 'image/jpeg'
 
-        // Generate presigned URL
-        // Key format: profile-images/userId/random-timestamp.ext
-        const randomKey = generateRandomToken('a0', 8);
-        const folder = 'profile-images/' + userId;
-
-        const { signedUrl, fileKey } = await fetchS3SignedUrl(folder, randomKey, mimeType);
+        // Generate presigned URL (server returns a signed PUT URL)
+        const folder = S3_FOLDERS.PROFILE_PICTURES; // will produce key like 'profile-pictures/<uuid>.ext'
+        const { signedUrl, fileKey } = await getPresignedUploadUrl(folder, mimeType);
 
         // Return signed URL for frontend to upload
         return sendResponse(res, {
@@ -763,20 +772,94 @@ export const confirmProfilePictureUpload = async (
             });
         }
 
-        // Construct public URL (assuming bucket is public or handled via CloudFront, 
-        // but for now just storing key or direct S3 link)
-        const bucket = process.env.S3_BUCKET_NAME;
-        const region = process.env.S3_REGION;
-        const fileUrl = `https://${bucket}.s3.${region}.amazonaws.com/${fileKey}`;
-
-        user.profileImage = fileUrl;
+        user.profileImageKey = fileKey;
+        user.profileImage = undefined;
         await user.save();
+
+        const profileImageDetails = await resolveFileUrl(user.profileImageKey, null);
 
         return sendResponse(res, {
             statusCode: 200,
             success: true,
             message: 'Profile picture updated',
-            data: { profileImage: fileUrl },
+            data: {
+                profileImage: profileImageDetails.url,
+                profileImageKey: profileImageDetails.fileKey,
+            },
+        });
+
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const uploadProfilePicture = async (
+    req: any,
+    res: Response,
+    next: NextFunction
+) => {
+    try {
+        const userId = req.user._id;
+
+        if (!req.file) {
+            return sendResponse(res, {
+                statusCode: 400,
+                success: false,
+                message: 'No file uploaded',
+                data: {},
+            });
+        }
+
+        let tempPath = req.file.path;
+
+        // If multer used memoryStorage, write buffer to a temp file first
+        if (!tempPath && req.file.buffer) {
+            const uploadsDir = 'uploads';
+            try { mkdirSync(uploadsDir, { recursive: true }); } catch (e) { /* ignore */ }
+            const filename = `${userId}-${Date.now()}-${(req.file.originalname || 'upload')}`;
+            tempPath = `${uploadsDir}/${filename}`;
+            writeFileSync(tempPath, req.file.buffer);
+        }
+
+        // Upload the temp file to S3 under the profile pictures folder
+        const fileKey = await uploadFileToS3(tempPath, S3_FOLDERS.PROFILE_PICTURES);
+
+        // Clean up temp file
+        try { if (tempPath) unlinkSync(tempPath); } catch (e) { /* ignore */ }
+
+        if (!fileKey) {
+            return sendResponse(res, {
+                statusCode: 500,
+                success: false,
+                message: 'Failed to upload to S3',
+                data: {},
+            });
+        }
+
+        const user = await User.findById(userId);
+        if (!user) {
+            return sendResponse(res, {
+                statusCode: 404,
+                success: false,
+                message: 'User not found',
+                data: {},
+            });
+        }
+
+        user.profileImageKey = fileKey;
+        user.profileImage = undefined;
+        await user.save();
+
+        const profileImageDetails = await resolveFileUrl(user.profileImageKey, null);
+
+        return sendResponse(res, {
+            statusCode: 200,
+            success: true,
+            message: 'Profile picture uploaded',
+            data: {
+                profileImage: profileImageDetails.url,
+                profileImageKey: profileImageDetails.fileKey,
+            },
         });
 
     } catch (err) {
@@ -853,6 +936,7 @@ export const googleTokenLogin = async (
                 signupMethod: 'google',
                 socialId: googleUser.sub,
                 profileImage: googleUser.picture || '',
+                profileImageKey: undefined,
                 isEmailVerified: true, // Google emails are verified
                 hasOnboarded: false,
             });
@@ -882,6 +966,8 @@ export const googleTokenLogin = async (
         user.lastLoginTime = new Date();
         await user.save();
 
+        const profileImageDetails = await resolveFileUrl(user.profileImageKey, user.profileImage);
+
         return sendResponse(res, {
             statusCode: 200,
             success: true,
@@ -891,7 +977,8 @@ export const googleTokenLogin = async (
                     _id: user._id,
                     name: user.name,
                     email: user.email,
-                    profileImage: user.profileImage,
+                    profileImage: profileImageDetails.url,
+                    profileImageKey: profileImageDetails.fileKey,
                     hasOnboarded: user.hasOnboarded,
                     isEmailVerified: user.isEmailVerified,
                 },
